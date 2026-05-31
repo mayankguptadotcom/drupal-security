@@ -1,0 +1,232 @@
+[
+  {
+    "title": "Prevent XML External Entity (XXE) Vulnerabilities when Parsing XML",
+    "description": "Parsing XML from external API responses or file uploads without restricting external entity loading can expose the application to XML External Entity (XXE) injection attacks, potentially leading to local file disclosure (LFD) or Server-Side Request Forgery (SSRF). Always pass the LIBXML_NONET flag to block network access and prevent the loading of external entities.",
+    "insecure_example": "$xml = simplexml_load_string($response_body);",
+    "secure_example": "// Pass LIBXML_NONET to explicitly disable loading of external entities over the network\n$xml = simplexml_load_string($response_body, 'SimpleXMLElement', LIBXML_NONET);",
+    "source_url": "https://www.drupal.org/project/projectapplications/issues/3572085",
+    "date_added": "2026-05-30",
+    "source_author": "multiple",
+    "confidence": "high"
+  },
+  {
+    "title": "Enforce Explicit Access Checks on URL-Derived Entity Loads",
+    "description": "Loading a Drupal entity (like an order, node, or user) from URL arguments, custom views displays, or raw parameters without checking if the current user has access to view or update that entity can bypass access control schemes. Always check $entity->access('view') before proceeding or rendering the entity.",
+    "insecure_example": "$order_id = $route_match->getParameter('order_id');\n$order = \\Drupal\\commerce_order\\Entity\\Order::load($order_id);\n// Insecure: proceed with rendering or processing the order without checking permissions!\nreturn $this->renderOrderDetails($order);",
+    "secure_example": "$order_id = $route_match->getParameter('order_id');\n$order = \\Drupal\\commerce_order\\Entity\\Order::load($order_id);\n\nif ($order && $order->access('view')) {\n  return $this->renderOrderDetails($order);\n}\nthrow new \\Symfony\\Component\\HttpKernel\\Exception\\AccessDeniedHttpException();",
+    "source_url": "https://www.drupal.org/project/projectapplications/issues/3587045",
+    "date_added": "2026-05-30",
+    "source_author": "multiple",
+    "confidence": "high"
+  },
+  {
+    "title": "Avoid Inline Javascript Interpolation Without Escaping (XSS Prevention)",
+    "description": "Interpolating configuration settings or user input directly into inline JavaScript or <script> templates without sanitization allows attackers to inject malicious scripts (Cross-Site Scripting). Always pass values using drupalSettings or use proper sanitization helpers like Html::escape() if raw output is absolutely unavoidable.",
+    "insecure_example": "$container_id = $this->configFactory->get('my_module.settings')->get('container_id');\n// Insecure: Direct inline script interpolation\n$form['script'] = [\n  '#type' => 'html_tag',\n  '#tag' => 'script',\n  '#value' => \"window.gtmId = '{$container_id}';\",\n];",
+    "secure_example": "// Secure option A: Use drupalSettings to safely pass variables to frontend JavaScript\n$form['#attached']['library'][] = 'my_module/gtm_loader';\n$form['#attached']['drupalSettings']['my_module']['containerId'] = $container_id;\n\n// Secure option B (Fallback): Escape if inline script is strictly required\nuse Drupal\\Component\\Utility\\Html;\n$escaped_id = Html::escape($container_id);\n$form['script'] = [\n  '#type' => 'html_tag',\n  '#tag' => 'script',\n  '#value' => \"window.gtmId = '\" . json_encode($escaped_id, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . \"';\",\n];",
+    "source_url": "https://www.drupal.org/project/projectapplications/issues/3587045",
+    "date_added": "2026-05-30",
+    "source_author": "multiple",
+    "confidence": "high"
+  },
+  {
+    "title": "Use Drupal MIME Guesser Instead of PHP's local mime_content_type() for Remote Files",
+    "description": "Calling standard PHP function mime_content_type() on remote paths (like s3 or other cloud buckets) will fail or trigger unexpected errors because mime_content_type() expects a local filesystem path. Instead, use Drupal's extension-based MIME type guesser service.",
+    "insecure_example": "// Insecure: mime_content_type on a remote URL or cloud storage path\n$mime = mime_content_type($remote_path);",
+    "secure_example": "// Secure: Inject the file.mime_type.guesser.extension service\n$mime_guesser = \\Drupal::service('file.mime_type.guesser.extension');\n$mime = $mime_guesser->guessMimeType($remote_path);",
+    "source_url": "https://www.drupal.org/project/projectapplications/issues/3572085",
+    "date_added": "2026-05-30",
+    "source_author": "multiple",
+    "confidence": "high"
+  },
+  {
+    "title": "Set Correct Ownership for Newly Created Entities",
+    "description": "Creating custom entities or media assets programmatically and assigning their owner to the anonymous user (uid = 0) can bypass access schemes and create security loopholes. Newly created entities should be owned by the currently active user or assigned to an explicit administrative system owner.",
+    "insecure_example": "$media = Media::create([\n  'bundle' => 'remote_file',\n  'uid' => 0, // Insecure: Hardcoded anonymous user ownership\n  'name' => $filename,\n]);\n$media->save();",
+    "secure_example": "$current_user_id = \\Drupal::currentUser()->id();\nif (!$current_user_id) {\n  throw new \\Symfony\\Component\\HttpKernel\\Exception\\AccessDeniedHttpException('Anonymous creation of remote media is restricted.');\n}\n$media = Media::create([\n  'bundle' => 'remote_file',\n  'uid' => $current_user_id,\n  'name' => $filename,\n]);\n$media->save();",
+    "source_url": "https://www.drupal.org/project/projectapplications/issues/3572085",
+    "date_added": "2026-05-30",
+    "source_author": "multiple",
+    "confidence": "high"
+  },
+  {
+    "title": "Scope Generic Entity Hooks to Avoid Resource Exhaustion & Performance Degradation",
+    "description": "Implementing generic entity hooks (such as hook_entity_insert or hook_entity_update) causes the code to execute on every single entity save across the entire site (e.g. nodes, block instances, taxonomies, comments, config entities). This can lead to severe performance bottlenecks, router rebuilding loops, or resource-exhaustion denial of service (DoS). Always use specific hooks like hook_node_insert or explicitly return early if the entity type does not match.",
+    "insecure_example": "function my_module_entity_insert(EntityInterface $entity) {\n  // Insecure: Runs on every single entity save, triggers heavy operations like router rebuilds\n  if ($entity->bundle() === 'article') {\n     \\Drupal::service('router.builder')->rebuild();\n  }\n}",
+    "secure_example": "// Secure option A: Use type-specific hook (node-only inserts)\nfunction my_module_node_insert(NodeInterface $node) {\n  if ($node->bundle() === 'article') {\n     \\Drupal::service('router.builder')->rebuild();\n  }\n}\n\n// Secure option B (if hook_entity_insert is required for generic types): Fast return\nfunction my_module_entity_insert(EntityInterface $entity) {\n  if ($entity->getEntityTypeId() !== 'node' || $entity->bundle() !== 'article') {\n    return;\n  }\n  \\Drupal::service('router.builder')->rebuild();\n}",
+    "source_url": "https://www.drupal.org/project/projectapplications/issues/3566474",
+    "date_added": "2026-05-30",
+    "source_author": "multiple",
+    "confidence": "high"
+  },
+  {
+    "title": "Prevent Sensitive Information Disclosure via Arbitrary Environment Variable Exposure",
+    "description": "Allowing administrators or users to input arbitrary key names to read from the system environment ($_ENV or getenv()) is a severe security risk. Attackers with administrative or form-saving access can use this to read and disclose highly sensitive keys (such as DATABASE_PASSWORD, API_KEYS, JWT_SECRET, or STRIPE_PRIVATE_KEY) stored in server variables. Always whitelist allowed environment variable names and restrict arbitrary getenv calls.",
+    "insecure_example": "// Insecure: User gets to specify which env key to read from the form config\n$env_key = $config->get('configured_env_key');\n$env_value = $_ENV[$env_key] ?? '';\nreturn ['#markup' => \"Variable value: \" . Html::escape($env_value)];",
+    "secure_example": "$env_key = $config->get('configured_env_key');\n// Secure: Whitelist exactly which env variables are safe to output\n$allowed_env_whitelist = ['APP_ENV', 'DRUPAL_ENV', 'CI_COMMIT_REF_NAME'];\n\nif (in_array($env_key, $allowed_env_whitelist, TRUE)) {\n  $env_value = $_ENV[$env_key] ?? '';\n  return ['#markup' => \"Variable value: \" . Html::escape($env_value)];\n}\nreturn ['#markup' => \"Access to variable '{$env_key}' is restricted.\"];",
+    "source_url": "https://www.drupal.org/project/projectapplications/issues/3569572",
+    "date_added": "2026-05-30",
+    "source_author": "multiple",
+    "confidence": "high"
+  },
+  {
+    "title": "Prevent PHP Object Injection via Unsafe unserialize()",
+    "description": "Using native PHP unserialize() on untrusted user inputs or unsanitized cached structures can trigger PHP Object Injection attacks. If a POP (Property Oriented Programming) gadget chain exists in the codebase (e.g., inside vendor libraries), it can allow remote code execution (RCE). Always prefer safe interchange formats like JSON, or if unserialize() is strictly required, disable class instantiation by setting the allowed_classes option to FALSE.",
+    "insecure_example": "// Insecure: Direct unserialization allows class instantiation and POP chains\n$data = unserialize($raw_input_data);",
+    "secure_example": "// Secure Option A: Use JSON format instead of native serialization\n$data = json_decode($raw_input_data, TRUE);\n\n// Secure Option B (Fallback): If unserialize is required, block class instantiation\n$data = unserialize($raw_input_data, ['allowed_classes' => FALSE]);",
+    "source_url": "https://www.drupal.org/project/projectapplications/issues/3431451",
+    "date_added": "2026-05-30",
+    "source_author": "multiple",
+    "confidence": "high"
+  },
+  {
+    "title": "Secure Sensitive Uploads with Private Storage and Filename Entropy",
+    "description": "Personally identifiable information (PII), biometric media, medical uploads, or financial attachments must be kept secure. Always default their storage to the private:// URI scheme. The system must refuse to silently fall back to public:// if private:// is not configured, and must increase filename entropy using secure random hashes or UUIDs to prevent attackers from enumerating or brute-forcing file paths if public storage is explicitly enabled.",
+    "insecure_example": "// Insecure: Hardcoded public scheme and predictable filenames\n$file = File::create([\n  'uri' => 'public://captures/image_' . time() . '.png',\n  'uid' => \\Drupal::currentUser()->id(),\n]);\n$file->save();",
+    "secure_example": "// Secure: Default to private, enforce loud error on failure, use UUID for high entropy\n$scheme = \\Drupal::config('my_module.settings')->get('storage_scheme') ?: 'private';\n\nif ($scheme === 'private' && !str_starts_with(\\Drupal::service('stream_wrapper_manager')->getViaScheme('private'), 'private')) {\n  throw new \\RuntimeException('Private files directory is not configured in settings.php. Operation aborted.');\n}\n\n$uuid = \\Drupal::service('uuid')->generate();\n$filename = \"biometric_capture_{$uuid}.png\";\n$current_user_id = \\Drupal::currentUser()->id();\nif (!$current_user_id) {\n  throw new \\Symfony\\Component\\HttpKernel\\Exception\\AccessDeniedHttpException('Anonymous file upload is restricted.');\n}\n\n$file = File::create([\n  'uri' => \"{$scheme}://captures/{$filename}\",\n  'uid' => $current_user_id,\n]);\n$file->save();",
+    "source_url": "https://www.drupal.org/project/projectapplications/issues/3563373",
+    "date_added": "2026-05-30",
+    "source_author": "multiple",
+    "confidence": "high"
+  },
+  {
+    "title": "Protect Data-Changing GET Routes with CSRF Tokens",
+    "description": "Routes that modify data (delete, update, clear) but are accessible via GET requests are vulnerable to Cross-Site Request Forgery (CSRF) attacks. An attacker can trick an authenticated admin into visiting a malicious URL that silently triggers the action. Always protect such routes with `_csrf_token: 'TRUE'` in the route requirements, or require a proper confirmation form. Note: `_csrf_request_header_token` only applies to AJAX/POST \u2014 it does NOT protect plain GET routes.",
+    "insecure_example": "# Deletes a record via GET with no CSRF protection\nmy_module.delete_item:\n  path: '/admin/my-module/delete/{id}'\n  defaults:\n    _controller: '\\Drupal\\my_module\\Controller\\ItemController::delete'\n  requirements:\n    _permission: 'administer my module'",
+    "secure_example": "# Option A: CSRF token on the route (adds ?token=... automatically via Url::fromRoute)\nmy_module.delete_item:\n  path: '/admin/my-module/delete/{id}'\n  defaults:\n    _controller: '\\Drupal\\my_module\\Controller\\ItemController::delete'\n  requirements:\n    _permission: 'administer my module'\n    _csrf_token: 'TRUE'\n\n# Option B: Use a confirmation form that submits via POST\n// In the controller, return a ConfirmFormBase instead of performing the delete directly.",
+    "source_url": "https://www.drupal.org/project/projectapplications/issues/3099076",
+    "date_added": "2026-05-30",
+    "source_author": "klausi",
+    "confidence": "high"
+  },
+  {
+    "title": "Use the Injected $account Object in Access Checkers, Not \\Drupal::currentUser()",
+    "description": "Inside access checker classes (those implementing AccessCheckInterface or extending AccessControlHandlerBase), always use the `$account` parameter passed to the method rather than calling `\\Drupal::currentUser()`. The passed $account is the subject of the check, and it may differ from the currently logged-in user (e.g., when checking whether another user can perform an action). Using the global current user introduces an access bypass vulnerability.",
+    "insecure_example": "// Insecure: uses the currently logged-in user, not the subject of the check\npublic function checkAccess(EntityInterface $entity, $operation, AccountInterface $account) {\n  $current = \\Drupal::currentUser(); // WRONG \u2014 ignores the $account parameter\n  if ($current->hasPermission('edit my entity')) {\n    return AccessResult::allowed();\n  }\n  return AccessResult::forbidden();\n}",
+    "secure_example": "// Secure: use the injected $account that is the actual subject being checked\npublic function checkAccess(EntityInterface $entity, $operation, AccountInterface $account) {\n  if ($account->hasPermission('edit my entity')) {\n    return AccessResult::allowed();\n  }\n  return AccessResult::forbidden();\n}",
+    "source_url": "https://www.drupal.org/project/projectapplications/issues/3122522",
+    "date_added": "2026-05-30",
+    "source_author": "klausi",
+    "confidence": "high"
+  },
+  {
+    "title": "Mark Permissions That Allow Dangerous Operations with 'restrict access: true'",
+    "description": "Drupal permissions that allow users to execute arbitrary PHP, inject raw HTML/JS, or perform other site-compromising actions must be declared with `restrict access: true` in the permissions YAML file. This causes Drupal's admin UI to display a prominent security warning so site owners understand the risk before granting the permission. Omitting this flag means the permission looks safe and can be inadvertently granted to untrusted roles.",
+    "insecure_example": "# Insecure: dangerous permission with no warning shown in UI\nuse php for custom visibility:\n  title: 'Use PHP code for block visibility'\n  description: 'Allows users to write PHP code for visibility conditions.'",
+    "secure_example": "# Secure: restrict access flag triggers a security warning in Drupal admin UI\nuse php for custom visibility:\n  title: 'Use PHP code for block visibility'\n  description: 'Allows users to write PHP code for visibility conditions.'\n  restrict access: true",
+    "source_url": "https://www.drupal.org/project/projectapplications/issues/3063495",
+    "date_added": "2026-05-30",
+    "source_author": "klausi",
+    "confidence": "high"
+  },
+  {
+    "title": "Never Concatenate Variables into DBTNG Query Condition Strings",
+    "description": "Drupal's database abstraction layer (DBTNG) db_select() / Database::getConnection() allows passing raw strings to methods like ->where() and ->orderBy(). Directly concatenating PHP variables into these strings bypasses parameterization and creates SQL injection vulnerabilities. Always use ->condition() to pass user-supplied values, which safely binds them as parameters.",
+    "insecure_example": "// Insecure: variable directly concatenated into where() string \u2014 SQL injection\n$query = \\Drupal::database()->select('my_table', 'm');\n$query->fields('m');\n$query->where('m.uid = ' . $uid);            // UNSAFE\n$query->where('m.type = \\'' . $type . '\\''); // UNSAFE\n$results = $query->execute()->fetchAll();",
+    "secure_example": "// Secure: use ->condition() which safely binds values as placeholders\n$query = \\Drupal::database()->select('my_table', 'm');\n$query->fields('m');\n$query->condition('m.uid', $uid);            // safe\n$query->condition('m.type', $type);          // safe\n$results = $query->execute()->fetchAll();",
+    "source_url": "https://www.drupal.org/project/projectapplications/issues/3039521",
+    "date_added": "2026-05-30",
+    "source_author": "klausi",
+    "confidence": "high"
+  },
+  {
+    "title": "Sanitize Data at Output, Not at Input \u2014 Store Raw Values",
+    "description": "The golden rule for data handling in Drupal is: store exactly what the user typed, and apply escaping/sanitization when rendering the data to HTML. Escaping at input time (e.g., calling Html::escape() or check_plain() before saving to the database) causes double-escaping on output and prevents recovery of the original value. Context-specific sanitization on render ensures the right function is applied (Html::escape() for text, Xss::filter() for allowed HTML, etc.).",
+    "insecure_example": "// Insecure: escaping at save time causes double-escaping and data corruption\n$title = Html::escape($form_state->getValue('title')); // WRONG place\n\\Drupal::database()->insert('my_table')\n  ->fields(['title' => $title])\n  ->execute();\n\n// Later in a Twig template: {{ item.title }} renders '&amp;lt;b&amp;gt;' instead of '<b>'",
+    "secure_example": "// Secure: store raw, escape on render\n$title = $form_state->getValue('title'); // Store raw\n\\Drupal::database()->insert('my_table')\n  ->fields(['title' => $title])\n  ->execute();\n\n// In Twig template: {{ item.title }} \u2014 Twig auto-escaping handles it\n// Or in PHP render array:\n$build['title'] = [\n  '#plain_text' => $title, // Drupal escapes this automatically\n];",
+    "source_url": "https://www.drupal.org/project/projectapplications/issues/2806115",
+    "date_added": "2026-05-30",
+    "source_author": "klausi",
+    "confidence": "high"
+  },
+  {
+    "title": "Never Trust User-Supplied Identity in POST Data \u2014 Derive User ID from Session",
+    "description": "Accepting a user ID (or other identity field) from POST request data and using it to perform operations on behalf of a user allows attackers to forge requests targeting any user. Always derive the acting user's identity from the current authenticated session (`\\Drupal::currentUser()->id()`) rather than from submitted form or API data.",
+    "insecure_example": "// Insecure: attacker-controlled uid in POST body used to write events for other users\npublic function recordEvent(Request $request): JsonResponse {\n  $data = json_decode($request->getContent(), TRUE);\n  $uid = $data['user_id']; // UNSAFE \u2014 attacker controls this\n  $event_type = $data['event_type'];\n  $this->eventStorage->save($uid, $event_type);\n  return new JsonResponse(['status' => 'ok']);\n}",
+    "secure_example": "// Secure: always derive identity from the authenticated session\npublic function recordEvent(Request $request): JsonResponse {\n  $uid = \\Drupal::currentUser()->id();\n  if (!$uid) {\n    throw new AccessDeniedHttpException('Anonymous event recording is not allowed.');\n  }\n  $data = json_decode($request->getContent(), TRUE);\n  // Whitelist allowed event types to prevent arbitrary data injection\n  $allowed_event_types = ['view', 'click', 'download'];\n  $event_type = $data['event_type'] ?? '';\n  if (!in_array($event_type, $allowed_event_types, TRUE)) {\n    throw new BadRequestHttpException('Invalid event type.');\n  }\n  $this->eventStorage->save($uid, $event_type);\n  return new JsonResponse(['status' => 'ok']);\n}",
+    "source_url": "https://www.drupal.org/project/projectapplications/issues/3068397",
+    "date_added": "2026-05-30",
+    "source_author": "klausi",
+    "confidence": "high"
+  },
+  {
+    "title": "Form API #options Values Are Not Auto-Sanitized \u2014 Escape Manually to Prevent XSS",
+    "description": "Drupal's Form API does NOT automatically sanitize values in the `#options` array for select, checkboxes, or radios elements. If `#options` contains externally sourced or user-provided values (e.g., from a variable, config, or database), an attacker can inject malicious HTML/JS into the rendered form. Always ensure option values and labels are safe before placing them in `#options`.",
+    "insecure_example": "// Insecure: raw unsanitized data from variable/config placed into #options\n$available_fields = variable_get('my_module_available_fields', []);\n$form['fields'] = [\n  '#type' => 'checkboxes',\n  '#options' => $available_fields, // NOT sanitized by Form API \u2014 XSS risk\n];",
+    "secure_example": "// Secure: sanitize all option labels before populating #options\nuse Drupal\\Component\\Utility\\Html;\n$available_fields = \\Drupal::config('my_module.settings')->get('available_fields') ?? [];\n$safe_options = array_map(function($label) {\n  return Html::escape($label);\n}, $available_fields);\n$form['fields'] = [\n  '#type' => 'checkboxes',\n  '#options' => $safe_options,\n];",
+    "source_url": "https://www.drupal.org/project/projectapplications/issues/1345938",
+    "date_added": "2026-05-30",
+    "source_author": "klausi",
+    "confidence": "high"
+  },
+  {
+    "title": "Use Drupal's Guzzle HTTP Client Instead of file_get_contents() or Direct cURL for External Requests",
+    "description": "Using PHP's native `file_get_contents()` or direct `curl_*` functions for external HTTP requests bypasses Drupal's configured HTTP client stack. This means dev-environment mail/request interception systems have no effect, error handling is poor, and there is no centralized control over timeouts, SSL verification, or proxying. Use the `http_client` service (Guzzle) for all outbound HTTP requests.",
+    "insecure_example": "// Insecure: direct file_get_contents() or cURL bypasses Drupal's HTTP stack\n$response_body = file_get_contents('https://api.example.com/data');\n\n// Also insecure: raw cURL\n$ch = curl_init('https://api.example.com/data');\ncurl_setopt($ch, CURLOPT_RETURNTRANSFER, TRUE);\n$response_body = curl_exec($ch);\ncurl_close($ch);",
+    "secure_example": "// Secure: inject and use Drupal's Guzzle HTTP client service\nuse GuzzleHttp\\Exception\\RequestException;\n\n/** @var \\GuzzleHttp\\ClientInterface $http_client */\n$http_client = \\Drupal::service('http_client');\ntry {\n  $response = $http_client->get('https://api.example.com/data', [\n    'timeout' => 10,\n    'verify' => TRUE, // enforce SSL certificate verification\n  ]);\n  $body = (string) $response->getBody();\n}\ncatch (RequestException $e) {\n  \\Drupal::logger('my_module')->error('HTTP request failed: @error', ['@error' => $e->getMessage()]);\n  $body = '';\n}",
+    "source_url": "https://www.drupal.org/project/projectapplications/issues/3059788",
+    "date_added": "2026-05-30",
+    "source_author": "klausi",
+    "confidence": "high"
+  },
+  {
+    "title": "Use hash_equals() for Timing-Safe Comparison of Secrets, Tokens, and Passwords",
+    "description": "Using standard equality operators (`==`, `===`, `strcmp()`) to compare secret values (API tokens, HMAC signatures, passwords, verification codes) is vulnerable to timing attacks. An attacker can measure tiny response-time differences to infer characters of the secret one by one. Always use `hash_equals()` for comparing any secret value where timing information could leak.",
+    "insecure_example": "// Insecure: standard comparison leaks timing information\n$expected_token = $config->get('api_token');\n$submitted_token = $request->headers->get('X-API-Token');\nif ($submitted_token === $expected_token) { // TIMING ATTACK VULNERABLE\n  return $this->processRequest($request);\n}\nthrow new AccessDeniedHttpException();",
+    "secure_example": "// Secure: hash_equals() compares in constant time regardless of where strings differ\n$expected_token = $config->get('api_token');\n$submitted_token = (string) $request->headers->get('X-API-Token', '');\nif (hash_equals($expected_token, $submitted_token)) {\n  return $this->processRequest($request);\n}\nthrow new AccessDeniedHttpException();",
+    "source_url": "https://www.drupal.org/project/projectapplications/issues/3121408",
+    "date_added": "2026-05-30",
+    "source_author": "klausi",
+    "confidence": "high"
+  },
+  {
+    "title": "Check Permissions, Not Roles, for Access Control Logic",
+    "description": "Checking a user's roles directly (e.g., `in_array('administrator', $account->getRoles())`) to gate functionality is brittle and incorrect. It hard-codes role names that may differ across sites and bypasses the permissions system \u2014 site owners can't grant access to other roles without modifying code. Always define custom permissions in `*.permissions.yml` and check them with `$account->hasPermission()`. This is both more flexible and the Drupal-correct approach.",
+    "insecure_example": "// Insecure: hardcoded role check bypasses the permissions system\nif (in_array('administrator', $account->getRoles())) {\n  // allow access\n  return AccessResult::allowed();\n}\nreturn AccessResult::forbidden();",
+    "secure_example": "// Secure: define a permission and check it\n// In my_module.permissions.yml:\n// administer my module content:\n//   title: 'Administer My Module content'\n//   description: 'Manage all items in My Module.'\n\n// In code:\nif ($account->hasPermission('administer my module content')) {\n  return AccessResult::allowed()->cachePerPermissions();\n}\nreturn AccessResult::forbidden()->cachePerPermissions();",
+    "source_url": "https://www.drupal.org/project/projectapplications/issues/3106226",
+    "date_added": "2026-05-30",
+    "source_author": "klausi",
+    "confidence": "high"
+  },
+  {
+    "title": "Use db_select() with 'node_access' Tag for User-Facing Node Queries",
+    "description": "When querying nodes on behalf of a user (autocomplete, listing, search), you must use `db_select()` with the `'node_access'` query tag \u2014 not `db_query()` with raw SQL. Drupal's node access system (hook_node_access_records / hook_node_grants) only intercepts queries tagged with `node_access`. Omitting the tag means access control modules (e.g., Domain Access, Content Access) are bypassed and users may see nodes they shouldn't.",
+    "insecure_example": "// Insecure: db_query() completely ignores node access grants\nfunction my_module_autocomplete($string) {\n  $result = db_query(\n    'SELECT nid, title FROM {node} WHERE title LIKE :title AND status = 1',\n    [':title' => db_like($string) . '%']\n  );\n  // Returns nodes even if the current user has no access to them!\n  foreach ($result as $row) { ... }\n}",
+    "secure_example": "// Secure: db_select() with node_access tag respects access grants\nfunction my_module_autocomplete($string) {\n  $query = db_select('node', 'n')\n    ->fields('n', ['nid', 'title'])\n    ->condition('n.title', db_like($string) . '%', 'LIKE')\n    ->condition('n.status', 1)\n    ->addTag('node_access') // Applies all active node access grants\n    ->range(0, 10);\n  $result = $query->execute();\n  foreach ($result as $row) { ... }\n}",
+    "source_url": "https://www.drupal.org/project/projectapplications/issues/1342750",
+    "date_added": "2026-05-30",
+    "source_author": "klausi",
+    "confidence": "high"
+  },
+  {
+    "title": "Avoid Twig's |raw Filter \u2014 Document Explicitly When It Cannot Be Avoided",
+    "description": "The `|raw` filter in Twig disables auto-escaping for a variable, allowing raw HTML to be output. If the value contains any user-controlled or third-party data, this is a direct XSS vector. Never use `|raw` on values coming from config, form input, database fields, or external APIs. If you must print pre-rendered safe markup, use `{{ content }}`, Drupal's `Markup::create()` / `#markup` (with trusted input only), or pass a `\\Drupal\\Core\\Render\\Markup` object. When `|raw` is genuinely required, add an explicit code comment documenting why the value is safe.",
+    "insecure_example": "{# Insecure: banner_description comes from theme config and may contain user input #}\n<div class=\"banner\">\n  {{ banner_description|raw }}\n</div>\n\n{# Also insecure: label from database rendered raw without sanitization #}\n<span>{{ item.label|raw }}</span>",
+    "secure_example": "{# Secure: rely on Twig auto-escaping for plain text values #}\n<div class=\"banner\">\n  {{ banner_description }}\n</div>\n\n{# If the value is pre-sanitized Markup, pass it from PHP as a Markup object #}\n// In PHP:\nuse Drupal\\Core\\Render\\Markup;\n$build['label'] = ['#markup' => Markup::create($already_sanitized_html)];\n\n{# In Twig, content rendered via render arrays is auto-escaped correctly #}\n{{ content.label }}\n\n{# If |raw is genuinely unavoidable, document WHY it is safe #}\n{# @security: label is sanitized with Html::escape() before being passed here #}\n{{ label|raw }}",
+    "source_url": "https://www.drupal.org/project/projectapplications/issues/3388456",
+    "date_added": "2026-05-30",
+    "source_author": "klausi",
+    "confidence": "high"
+  },
+  {
+    "title": "Use #plain_text Instead of #markup for Rendering Config or Block Text Values",
+    "description": "In Drupal render arrays, `#markup` outputs its value as-is (only filtering known-unsafe tags like `<script>`), while `#plain_text` HTML-encodes the value completely. When displaying a value that comes from configuration, block settings, or any input that should not contain HTML, always use `#plain_text`. Using `#markup` for these values allows an editor with the \"Administer blocks\" or similar permissions to inject arbitrary HTML/JS into the page.",
+    "insecure_example": "// Insecure: block config value rendered via #markup \u2014 editor can inject scripts\n$config = $this->getConfiguration();\n$build['login_text'] = [\n  '#markup' => $config['login_text'], // XSS: <script>alert(1)</script> renders as JS\n];",
+    "secure_example": "// Secure: #plain_text HTML-encodes the value \u2014 no HTML interpretation\n$config = $this->getConfiguration();\n$build['login_text'] = [\n  '#plain_text' => $config['login_text'], // Safe: all HTML is entity-encoded\n];\n\n// Alternatively, for allowed rich text, explicitly filter first:\nuse Drupal\\Component\\Utility\\Xss;\n$build['login_text'] = [\n  '#markup' => Xss::filterAdmin($config['login_text']), // only if HTML is intentional\n];",
+    "source_url": "https://www.drupal.org/project/projectapplications/issues/3481862",
+    "date_added": "2026-05-30",
+    "source_author": "klausi",
+    "confidence": "high"
+  },
+  {
+    "title": "Implement Access Control at the Routing Layer, Not Buried in Service Methods",
+    "description": "Placing access checks deep inside service or controller method bodies (e.g., `if (!$this->currentUser->hasPermission(...)) { throw ... }`) makes them invisible to reviewers auditing the route, easy to accidentally omit during refactoring, and untestable via Drupal's access checker system. Define access checks explicitly at the routing layer using `requirements:` (custom `_access_check` services or `_permission`) or via `access()` on route-level controller annotations. Reserve in-method checks only for **ownership or field-value conditions that require a loaded entity to evaluate** (e.g. \"user owns this node\", \"node is published\"). Permission checks that depend only on the user's role or global permission set must always be at the route level.",
+    "insecure_example": "# Route with no access requirements \u2014 all access logic hidden inside the service\nmy_module.update:\n  path: '/api/my-module/update'\n  defaults:\n    _controller: '\\Drupal\\my_module\\Controller\\UpdateController::update'\n  requirements:\n    _access: 'TRUE'  # Anyone can reach the controller\n\n// Access check buried in the service \u2014 invisible to route auditing\nclass UpdateService {\n  public function doUpdate($id) {\n    if (!\\Drupal::currentUser()->hasPermission('update my module')) {\n      throw new AccessDeniedHttpException();\n    }\n    // ...\n  }\n}",
+    "secure_example": "# Secure: access is declared explicitly on the route \u2014 visible, auditable, testable\nmy_module.update:\n  path: '/api/my-module/update'\n  defaults:\n    _controller: '\\Drupal\\my_module\\Controller\\UpdateController::update'\n  requirements:\n    _permission: 'update my module'  # Enforced before the controller is invoked\n\n// Fine-grained object-level check (e.g. ownership) can still live in the handler\n// but route-level permission is always the first gate",
+    "source_url": "https://www.drupal.org/project/projectapplications/issues/3463412",
+    "date_added": "2026-05-30",
+    "source_author": "klausi",
+    "confidence": "high"
+  }
+]
