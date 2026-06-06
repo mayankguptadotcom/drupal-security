@@ -6,6 +6,7 @@ and dangerous patterns for static analysis. Derived from:
 - Mortenson's RenderArrayTainter dangerous keys list
 - Drupal.org Security Advisories (SA-CONTRIB, SA-CORE)
 - OWASP Top 10 (2025)
+- Drupal at your Fingertips (https://www.drupalatyourfingertips.com) — real-world Drupal code patterns
 
 ---
 
@@ -292,6 +293,7 @@ SafeMarkup::set($string)            # Mark as safe (deprecated, D8 only)
 - Check field-level access: `$entity->get($field)->access('view', $account)`
 - EntityQuery needs explicit `->accessCheck(TRUE)` or `->accessCheck(FALSE)`
 - `$entity->isPublished()` is NOT access control — it's status checking
+- **Common pattern**: Many Drupal examples use `->accessCheck(FALSE)` for internal queries (cron, migrations, admin tools). This is acceptable when the query result is not exposed to unprivileged users. Our rules should distinguish between user-facing and internal contexts.
 
 ### 3. Route Security
 - State-changing routes need `_csrf_token: 'TRUE'` in requirements
@@ -347,3 +349,35 @@ SafeMarkup::set($string)            # Mark as safe (deprecated, D8 only)
 - Use `LIBXML_NOBLANKS` to prevent XXE via blank nodes
 - Disable external entity loading: `libxml_disable_entity_loader(true)`
 - Validate XML against a schema before parsing
+
+---
+
+## Common False Positive Patterns
+
+These patterns appear frequently in Drupal code and are generally safe. Rules should
+account for these to avoid excessive false positives.
+
+### EntityQuery with accessCheck(FALSE)
+```php
+// Common in cron, migrations, admin tools — acceptable when result is not user-facing
+$query = $storage->getQuery()->accessCheck(FALSE)->condition('type', 'article');
+```
+
+### Hardcoded render array callbacks
+```php
+// Safe — callback is a class reference, not user input
+$build['#pre_render'] = [MyClass::class, 'preRender'];
+$build['#validate'] = ['::validateForm'];
+```
+
+### Config values in admin forms
+```php
+// Config values displayed in admin forms are typically safe (admin-only access)
+$form['site_name'] = ['#type' => 'textfield', '#default_value' => $config->get('name')];
+```
+
+### Entity fields in Twig templates
+```php
+// Twig auto-escapes by default — {{ content.field_name }} is safe
+// Only |raw is dangerous
+```
