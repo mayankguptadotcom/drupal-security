@@ -1,0 +1,20 @@
+rules:
+- id: drupal.access-control.access-false-as-security
+  message: '''#access'' => FALSE only suppresses rendering, does NOT prevent data
+    exposure via REST/JSON:API. Check access before building the render subtree.'
+  severity: ERROR
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D8
+    - D9
+    - D10
+    - D11
+    dup_class: access-storage-scheme
+    confidence: HIGH
+    cwe: CWE-200
+    owasp: A01:2025 - Broken Access Control
+  patterns:
+  - pattern: '[..., ''#access'' => false, ...]'

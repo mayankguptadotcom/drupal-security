@@ -1,0 +1,20 @@
+rules:
+- id: drupal.access-control.session-fixation
+  message: User login or privilege escalation without session ID migration. Call \Drupal::service('session')->migrate(TRUE).
+  severity: WARNING
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D8
+    - D9
+    - D10
+    - D11
+    dup_class: session-fixation
+    confidence: MEDIUM
+    cwe: CWE-384
+    owasp: A07:2025 - Authentication Failures
+  patterns:
+  - pattern: $AUTH->authenticate($USER, $PASSWORD)
+  - pattern: $AUTH->login($USER)

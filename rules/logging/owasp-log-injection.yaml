@@ -1,0 +1,21 @@
+rules:
+- id: drupal.logging.log-injection
+  message: User input logged without stripping newline characters. Strip \r and \n
+    before logging to prevent log forging.
+  severity: WARNING
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D8
+    - D9
+    - D10
+    - D11
+    dup_class: log-injection
+    confidence: MEDIUM
+    cwe: CWE-117
+    owasp: A09:2025 - Logging Failures
+  patterns:
+  - pattern-inside: \Drupal::logger($CHANNEL)->$LEVEL($MSG, [$CTX])
+  - pattern-not: str_replace(["\r", "\n"], '', $INPUT)

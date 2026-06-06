@@ -1,0 +1,23 @@
+rules:
+- id: drupal.xss.escape-at-save-time
+  message: Html::escape() called before saving to database causes double-escaping.
+    Store raw values, sanitize at render time.
+  severity: WARNING
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D7
+    - D8
+    - D9
+    - D10
+    - D11
+    dup_class: xss-render
+    confidence: HIGH
+    cwe: CWE-116
+    owasp: A05:2025 - Injection
+    source_url: https://www.drupal.org/project/projectapplications/issues/2806115
+  patterns:
+  - pattern: Html::escape($FORM_STATE->getValue(...))
+  - pattern: check_plain($FORM_STATE->getValue(...))

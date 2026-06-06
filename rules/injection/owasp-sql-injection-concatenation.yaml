@@ -1,0 +1,23 @@
+rules:
+- id: drupal.injection.owasp-sql-injection-concatenation
+  message: SQL query string built with direct variable concatenation. Use parameterized
+    queries with named placeholders (:name => $value).
+  severity: ERROR
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D7
+    - D8
+    - D9
+    - D10
+    - D11
+    dup_class: sql-injection
+    confidence: HIGH
+    cwe: CWE-89
+    owasp: A05:2025 - Injection
+  patterns:
+  - pattern-either:
+    - pattern: $DB->query("SELECT ... " . $VAR . " ...")
+    - pattern: $DB->query('SELECT ... ' . $VAR . ' ...')

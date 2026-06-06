@@ -1,0 +1,24 @@
+rules:
+- id: drupal.path-traversal.unsanitized-path
+  message: User-supplied filename used without basename() + realpath() canonical check.
+    Allows directory traversal.
+  severity: ERROR
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D7
+    - D8
+    - D9
+    - D10
+    - D11
+    dup_class: path-traversal
+    confidence: HIGH
+    cwe: CWE-22
+    owasp: A01:2025 - Broken Access Control
+  patterns:
+  - pattern-either:
+    - pattern: file_get_contents($BASE . '/' . $REQUEST->query->get($PARAM))
+    - pattern: fopen($BASE . '/' . $NAME, ...)
+  - pattern-not: basename($REQUEST->query->get($PARAM))

@@ -1,0 +1,23 @@
+rules:
+- id: drupal.access-control.role-check-instead-of-permission
+  message: Checking roles directly is brittle. Define a permission in *.permissions.yml
+    and use $account->hasPermission().
+  severity: WARNING
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D8
+    - D9
+    - D10
+    - D11
+    dup_class: access-role
+    confidence: HIGH
+    cwe: CWE-863
+    owasp: A01:2025 - Broken Access Control
+    source_url: https://www.drupal.org/project/projectapplications/issues/3106226
+  patterns:
+  - pattern-either:
+    - pattern: in_array($ROLE, $ACCOUNT->getRoles())
+    - pattern: array_intersect($ACCOUNT->getRoles(), $ROLES)

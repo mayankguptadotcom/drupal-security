@@ -1,0 +1,24 @@
+rules:
+- id: drupal.access-control.route-access-requirements-missing
+  message: Route without _permission or custom _access_check in requirements. Access
+    control must be at the routing layer.
+  severity: ERROR
+  languages:
+  - yaml
+  metadata:
+    category: security
+    drupal_versions:
+    - D8
+    - D9
+    - D10
+    - D11
+    dup_class: access-route
+    confidence: HIGH
+    cwe: CWE-862
+    owasp: A01:2025 - Broken Access Control
+    source_url: https://www.drupal.org/project/projectapplications/issues/3463412
+  patterns:
+  - pattern-inside: "$ROUTE:\n  path: $PATH\n  defaults:"
+  - pattern-not: "requirements:\n    _permission: $PERM"
+  - pattern-not: "requirements:\n    _access: $SERVICE"
+  - pattern-not: "requirements:\n    _csrf_token: 'TRUE'"

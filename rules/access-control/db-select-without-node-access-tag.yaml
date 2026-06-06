@@ -1,0 +1,20 @@
+rules:
+- id: drupal.access-control.db-select-without-node-access-tag
+  message: Node query without 'node_access' tag bypasses grants. Add ->addTag('node_access').
+    (Drupal 7 only.)
+  severity: ERROR
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D7
+    dup_class: access-entity-query
+    confidence: HIGH
+    cwe: CWE-862
+    owasp: A01:2025 - Broken Access Control
+    source_url: https://www.drupal.org/project/projectapplications/issues/1342750
+  patterns:
+  - pattern: db_select('node', $ALIAS)->fields($ALIAS, [$FIELDS])->condition($ALIAS
+      . '.status', 1)->...->execute()
+  - pattern-not: '...->addTag(''node_access'')->...'

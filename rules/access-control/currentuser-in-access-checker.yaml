@@ -1,0 +1,22 @@
+rules:
+- id: drupal.access-control.currentuser-in-access-checker
+  message: Inside access checker methods, use the injected $account parameter, not
+    \Drupal::currentUser().
+  severity: ERROR
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D8
+    - D9
+    - D10
+    - D11
+    dup_class: access-checker-bug
+    confidence: HIGH
+    cwe: CWE-863
+    owasp: A01:2025 - Broken Access Control
+    source_url: https://www.drupal.org/project/projectapplications/issues/3122522
+  patterns:
+  - pattern-inside: function checkAccess(...)
+  - pattern: \Drupal::currentUser()

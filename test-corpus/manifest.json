@@ -1,0 +1,91 @@
+{
+  "metadata": {
+    "description": "Test corpus for Drupal Security Semgrep rules. Each entry maps a known-vulnerable module to expected rule findings. Code is shallow-cloned on demand during benchmark runs.",
+    "version": 1,
+    "last_updated": "2026-06-06"
+  },
+  "corpus": [
+    {
+      "sa_id": "SA-CONTRIB-2024-037",
+      "project": "token",
+      "project_machine_name": "token",
+      "vuln_tag": "8.x-1.10",
+      "fixed_tag": "8.x-1.11",
+      "cve": [],
+      "vuln_type": "Cross Site Scripting",
+      "severity": "Moderately Critical",
+      "sa_url": "https://www.drupal.org/sa-contrib-2024-037",
+      "source_repo": "https://git.drupalcode.org/project/token.git",
+      "expected_findings": [
+        "drupal.xss.twig-raw-filter"
+      ],
+      "notes": "Token replacement rendering with |raw filter bypasses Twig auto-escaping"
+    },
+    {
+      "sa_id": "SA-CONTRIB-2025-001",
+      "project": "email_tfa",
+      "project_machine_name": "email_tfa",
+      "vuln_tag": "2.0.0",
+      "fixed_tag": "2.0.3",
+      "cve": [],
+      "vuln_type": "Access bypass",
+      "severity": "Moderately Critical",
+      "sa_url": "https://www.drupal.org/sa-contrib-2025-001",
+      "source_repo": "https://git.drupalcode.org/project/email_tfa.git",
+      "expected_findings": [
+        "drupal.access-control.route-access-requirements-missing"
+      ],
+      "notes": "Email TFA authentication bypass via missing route access requirements"
+    },
+    {
+      "sa_id": "SA-CONTRIB-2019-100",
+      "project": "webform",
+      "project_machine_name": "webform",
+      "vuln_tag": "8.x-5.6",
+      "fixed_tag": "8.x-5.8",
+      "cve": ["CVE-2019-14676"],
+      "vuln_type": "Cross Site Scripting",
+      "severity": "Moderately Critical",
+      "sa_url": "https://www.drupal.org/sa-contrib-2019-100",
+      "source_repo": "https://git.drupalcode.org/project/webform.git",
+      "expected_findings": [
+        "drupal.xss.form-options-xss",
+        "drupal.xss.render-array-markup"
+      ],
+      "notes": "Webform XSS in form options and render arrays"
+    },
+    {
+      "sa_id": "SA-CONTRIB-2018-078",
+      "project": "entity_print",
+      "project_machine_name": "entity_print",
+      "vuln_tag": "8.x-1.4",
+      "fixed_tag": "8.x-1.5",
+      "cve": ["CVE-2018-7602"],
+      "vuln_type": "Server-Side Request Forgery",
+      "severity": "Moderately Critical",
+      "sa_url": "https://www.drupal.org/sa-contrib-2018-078",
+      "source_repo": "https://git.drupalcode.org/project/entity_print.git",
+      "expected_findings": [
+        "drupal.ssrf.file-get-contents-instead-of-guzzle"
+      ],
+      "notes": "Entity Print SSRF via file_get_contents() on user-controlled URLs"
+    },
+    {
+      "sa_id": "SA-CONTRIB-2022-019",
+      "project": "views_bulk_operations",
+      "project_machine_name": "views_bulk_operations",
+      "vuln_tag": "8.x-3.13",
+      "fixed_tag": "4.1.5",
+      "cve": ["CVE-2022-25277"],
+      "vuln_type": "Access bypass",
+      "severity": "Moderately Critical",
+      "sa_url": "https://www.drupal.org/sa-contrib-2022-019",
+      "source_repo": "https://git.drupalcode.org/project/views_bulk_operations.git",
+      "expected_findings": [
+        "drupal.access-control.route-access-requirements-missing",
+        "drupal.access-control.role-check-instead-of-permission"
+      ],
+      "notes": "VBO access bypass — routes without proper access checks, role-based checks instead of permissions"
+    }
+  ]
+}

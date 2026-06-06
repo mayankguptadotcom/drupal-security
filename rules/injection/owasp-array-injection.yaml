@@ -1,0 +1,21 @@
+rules:
+- id: drupal.injection.owasp-array-injection
+  message: Request input value used without explicit string cast. Attackers can pass
+    arrays to cause type errors. Cast to (string).
+  severity: WARNING
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D7
+    - D8
+    - D9
+    - D10
+    - D11
+    dup_class: array-injection
+    confidence: MEDIUM
+    cwe: CWE-502
+    owasp: A08:2025 - Data Integrity Failures
+  patterns:
+  - pattern: $REQUEST->request->get($KEY)

@@ -1,0 +1,26 @@
+rules:
+- id: drupal.injection.xxe-simplexml-libxml-nonet
+  message: simplexml_load_string() called without LIBXML_NONET flag allows XXE injection.
+    Add LIBXML_NONET as the third argument.
+  severity: ERROR
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D7
+    - D8
+    - D9
+    - D10
+    - D11
+    dup_class: ssrf-xxe
+    confidence: HIGH
+    cwe: CWE-611
+    owasp: A05:2025 - Injection
+    source_url: https://www.drupal.org/project/projectapplications/issues/3572085
+  patterns:
+  - pattern-either:
+    - pattern: simplexml_load_string($STR)
+    - pattern: simplexml_load_string($STR, 'SimpleXMLElement')
+    - pattern: simplexml_load_string($STR, $CLASS)
+  - pattern-not: simplexml_load_string($STR, ..., LIBXML_NONET)

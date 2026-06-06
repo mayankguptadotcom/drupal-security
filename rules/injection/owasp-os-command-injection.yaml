@@ -1,0 +1,26 @@
+rules:
+- id: drupal.injection.owasp-os-command-injection
+  message: Direct use of shell execution functions. Replace with Symfony\Component\Process\Process
+    for safe argument handling.
+  severity: ERROR
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D7
+    - D8
+    - D9
+    - D10
+    - D11
+    dup_class: cmd-injection
+    confidence: HIGH
+    cwe: CWE-78
+    owasp: A05:2025 - Injection
+  patterns:
+  - pattern-either:
+    - pattern: exec($CMD)
+    - pattern: shell_exec($CMD)
+    - pattern: system($CMD)
+    - pattern: passthru($CMD)
+    - pattern: proc_open($CMD, ...)

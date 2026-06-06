@@ -1,0 +1,22 @@
+rules:
+- id: drupal.access-control.open-redirect
+  message: Redirect to user-supplied destination without UrlHelper::isExternal() check.
+    Validate destination is internal before redirecting.
+  severity: WARNING
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D8
+    - D9
+    - D10
+    - D11
+    dup_class: open-redirect
+    confidence: HIGH
+    cwe: CWE-601
+    owasp: A01:2025 - Broken Access Control
+  patterns:
+  - pattern-either:
+    - pattern: new RedirectResponse($REQUEST->query->get('destination'))
+  - pattern-not: UrlHelper::isExternal($DESTINATION)

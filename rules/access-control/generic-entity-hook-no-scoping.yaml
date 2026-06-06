@@ -1,0 +1,22 @@
+rules:
+- id: drupal.access-control.generic-entity-hook-no-scoping
+  message: hook_entity_insert() runs on every entity save. Use type-specific hooks
+    or early-return if entity type doesn't match.
+  severity: WARNING
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D7
+    - D8
+    - D9
+    - D10
+    - D11
+    dup_class: access-generic-hook
+    confidence: HIGH
+    cwe: CWE-400
+    owasp: A06:2025 - Insecure Design
+    source_url: https://www.drupal.org/project/projectapplications/issues/3566474
+  patterns:
+  - pattern: function $MODULE_entity_insert(EntityInterface $ENTITY)

@@ -1,0 +1,22 @@
+rules:
+- id: drupal.access-control.entity-access-on-url-load
+  message: Entity loaded from URL parameter without checking ->access('view'). Add
+    $entity->access('view').
+  severity: ERROR
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D8
+    - D9
+    - D10
+    - D11
+    dup_class: access-false-misuse
+    confidence: HIGH
+    cwe: CWE-862
+    owasp: A01:2025 - Broken Access Control
+    source_url: https://www.drupal.org/project/projectapplications/issues/3587045
+  patterns:
+  - pattern: $ENTITY = \Drupal\$TYPE\Entity\$NAME::load($MATCH->getParameter(...))
+  - pattern-not: $ENTITY && $ENTITY->access(...)

@@ -1,0 +1,26 @@
+rules:
+- id: drupal.cryptography.weak-token-generation
+  message: Weak token generation using md5(time()) or uniqid(). Use bin2hex(random_bytes(32))
+    or \Drupal::service('uuid')->generate().
+  severity: ERROR
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D7
+    - D8
+    - D9
+    - D10
+    - D11
+    dup_class: crypto-weak-token
+    confidence: HIGH
+    cwe: CWE-330
+    owasp: A04:2025 - Cryptographic Failures
+  patterns:
+  - pattern-either:
+    - pattern: md5(time() . $VAR)
+    - pattern: sha1(time() . $VAR)
+    - pattern: uniqid()
+    - pattern: rand()
+    - pattern: mt_rand()

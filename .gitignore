@@ -13,3 +13,18 @@ venv/
 
 # Backups
 *.bk
+
+# Semgrep pipeline artifacts
+diffs/*.diff
+pipeline.db
+semgrep_prompt.md
+dedup_report.json
+validation-report.json
+benchmark-report.json
+
+# Test corpus module snapshots (cloned on demand, large)
+test-corpus/*/
+!test-corpus/manifest.json
+
+# Semgrep skill compiled output
+semgrep-skill/SKILL.md

@@ -1,0 +1,24 @@
+rules:
+- id: drupal.info-disclosure.exception-message-disclosure
+  message: Exception message exposed directly to end user. Log internally, show generic
+    error to user.
+  severity: ERROR
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D7
+    - D8
+    - D9
+    - D10
+    - D11
+    dup_class: info-exception
+    confidence: HIGH
+    cwe: CWE-209
+    owasp: A10:2025 - Exceptional Conditions
+  patterns:
+  - pattern-inside: catch (\Exception $E) { ... }
+  - pattern-either:
+    - pattern: $E->getMessage()
+    - pattern: $E->getTraceAsString()

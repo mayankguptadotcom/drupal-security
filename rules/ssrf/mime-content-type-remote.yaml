@@ -1,0 +1,21 @@
+rules:
+- id: drupal.ssrf.mime-content-type-remote
+  message: mime_content_type() called on a remote path. Use Drupal's file.mime_type.guesser.extension
+    service.
+  severity: WARNING
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D8
+    - D9
+    - D10
+    - D11
+    dup_class: ssrf-direct-http
+    confidence: HIGH
+    cwe: CWE-434
+    owasp: A06:2025 - Insecure Design
+    source_url: https://www.drupal.org/project/projectapplications/issues/3572085
+  patterns:
+  - pattern: $MIME = mime_content_type($PATH)

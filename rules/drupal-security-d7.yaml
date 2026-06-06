@@ -1,0 +1,17 @@
+# Drupal Security Semgrep Rules — Drupal 7 only
+# Use: semgrep --config rules/drupal-security-d7.yaml
+
+rules:
+  - rules/access-control/db-select-without-node-access-tag.yaml
+  - rules/access-control/generic-entity-hook-no-scoping.yaml
+  - rules/cryptography/owasp-weak-password-hashing.yaml
+  - rules/cryptography/owasp-weak-token-generation.yaml
+  - rules/cryptography/timing-attack-secret-comparison.yaml
+  - rules/info-disclosure/owasp-exception-message-disclosure.yaml
+  - rules/injection-deserialization/unsafe-unserialize.yaml
+  - rules/injection/owasp-array-injection.yaml
+  - rules/injection/owasp-os-command-injection.yaml
+  - rules/injection/owasp-sql-injection-concatenation.yaml
+  - rules/injection/xxe-simplexml-libxml-nonet.yaml
+  - rules/path-traversal/owasp-path-traversal.yaml
+  - rules/xss/escape-at-save-time.yaml

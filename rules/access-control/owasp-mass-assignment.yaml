@@ -1,0 +1,22 @@
+rules:
+- id: drupal.access-control.mass-assignment
+  message: User inputs mapped wholesale onto an entity without a whitelist. Only allow
+    safe fields via array_intersect_key.
+  severity: ERROR
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D8
+    - D9
+    - D10
+    - D11
+    dup_class: mass-assignment
+    confidence: HIGH
+    cwe: CWE-915
+    owasp: A01:2025 - Broken Access Control
+  patterns:
+  - pattern-either:
+    - pattern: foreach ($REQUEST->request->all() as $FIELD => $VALUE) { $ENTITY->set($FIELD,
+        $VALUE); }

@@ -1,0 +1,23 @@
+rules:
+- id: drupal.xss.twig-raw-filter
+  message: Twig |raw filter disables auto-escaping. If variable contains user input
+    or config, this is XSS. Remove |raw or document why it's safe.
+  severity: ERROR
+  languages:
+  - generic
+  metadata:
+    category: security
+    drupal_versions:
+    - D8
+    - D9
+    - D10
+    - D11
+    dup_class: xss-twig
+    confidence: HIGH
+    cwe: CWE-79
+    owasp: A05:2025 - Injection
+    source_url: https://www.drupal.org/project/projectapplications/issues/3388456
+  patterns:
+  - pattern-either:
+    - pattern: '{{ $VAR|raw }}'
+    - pattern: '{{ $VAR | raw }}'

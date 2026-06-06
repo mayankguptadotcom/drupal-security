@@ -1,0 +1,84 @@
+---
+name: drupal-security-semgrep
+description: >-
+  Run Drupal Security Semgrep rules against your Drupal project. Detects
+  SQL injection, XSS, CSRF, access control violations, weak cryptography,
+  unsafe deserialization, information disclosure, SSRF, and more.
+---
+
+# Drupal Security Semgrep Rules
+
+Run Semgrep with the Drupal security ruleset against your Drupal
+project to automatically detect security vulnerabilities.
+
+```bash
+# From Semgrep Registry (after publication):
+semgrep --config p/drupal-security
+
+# From local rules directory:
+semgrep --config rules/drupal-security.yaml .
+
+# With severity filtering:
+semgrep --config rules/drupal-security.yaml --severity ERROR .
+```
+
+## Rule Categories
+
+| Category | Detects |
+|---|---|
+| **Injection** | SQL injection, OS command injection, XXE |
+| **XSS** | Twig `|raw`, `#markup`, inline scripts, `#options` |
+| **Access Control** | Route requirements, entity queries, CSRF, role checks, entity ownership |
+| **Cryptography** | Weak hashing, timing attacks, weak tokens |
+| **Deserialization** | Unsafe `unserialize()` |
+| **SSRF** | `file_get_contents()` on URLs, `mime_content_type()` misuses |
+| **Info Disclosure** | Exception messages, env variable exposure |
+| **Logging** | Log injection, credential exposure |
+| **Path Traversal** | Unsanitized file paths |
+
+## Interpreting Results
+
+Each finding includes:
+- **Rule ID**: e.g., `drupal.injection.dbtng-sql-injection-concatenation`
+- **Severity**: `ERROR` (confirmed vuln), `WARNING` (likely vuln), `INFO` (defense-in-depth)
+- **Message**: Description of the vulnerability and how to fix it
+- **CWE**: MITRE CWE classification
+- **OWASP Category**: OWASP Top 10 (2025) mapping
+
+## Fixing Common Findings
+
+### SQL Injection
+Use Drupal's Database API with parameterized queries:
+```php
+// BAD: $query->where('uid = ' . $uid);
+// GOOD: $query->condition('uid', $uid);
+```
+
+### XSS (Cross-Site Scripting)
+- Remove `|raw` from Twig templates
+- Use `#plain_text` instead of `#markup` for config values
+- Pass JS values via `drupalSettings` instead of inline interpolation
+
+### Access Control
+- Add `requirements: _permission` or `_access_check` to all routes
+- Add `.accessCheck(TRUE)` to all EntityQuery calls
+- Check permissions (`$account->hasPermission()`), not roles (`$account->getRoles()`)
+
+### Additional Validation
+
+```bash
+# Drupal PHPCS coding standards
+ddev exec vendor/bin/phpcs --standard=Drupal,DrupalPractice web/modules/custom
+
+# PHPStan static analysis (Level 8)
+ddev exec vendor/bin/phpstan analyse web/modules/custom -l 8
+```
+
+## Source
+
+Rules are generated from:
+- Drupal.org Security Advisories (SA-CONTRIB, SA-CORE)
+- Drupal.org Project Applications security review comments
+- OWASP Top 10 (2025) secure coding guidelines
+
+Maintained by the Drupal Security community.

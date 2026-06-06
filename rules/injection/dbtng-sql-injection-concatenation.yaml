@@ -1,0 +1,50 @@
+rules:
+- id: drupal.injection.dbtng-sql-injection-concatenation
+  message: Variable concatenated into DBTNG where()/orderBy()/having() bypasses parameterization.
+    Use ->condition() to safely bind parameters.
+  severity: ERROR
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D8
+    - D9
+    - D10
+    - D11
+    dup_class: sql-injection
+    confidence: HIGH
+    cwe: CWE-89
+    owasp: A05:2025 - Injection
+    source_url: https://www.drupal.org/project/projectapplications/issues/3039521
+  mode: taint
+  pattern-sources:
+  - patterns:
+    - pattern-either:
+      - pattern: $REQUEST->query->get(...)
+      - pattern: $REQUEST->request->get(...)
+      - pattern: $REQUEST->getContent()
+      - pattern: $REQUEST->query->all()
+      - pattern: $REQUEST->request->all()
+      - pattern: $STACK->getCurrentRequest()->query->get(...)
+      - pattern: $STACK->getCurrentRequest()->request->get(...)
+      - pattern: $STACK->getCurrentRequest()->getContent()
+      - pattern: $FORM_STATE->getValue(...)
+      - pattern: $FORM_STATE->getValues()
+  pattern-sinks:
+  - patterns:
+    - pattern-either:
+      - pattern: $QUERY->where($STR . $VAR)
+      - pattern: $QUERY->where($STR . $VAR . ...)
+      - pattern: $QUERY->orderBy($STR . $VAR)
+      - pattern: $QUERY->having($STR . $VAR)
+      - pattern: db_query($STR . $VAR)
+      - pattern: \Drupal::database()->query($STR . $VAR)
+      - pattern: $DB->select(...)->where($STR . $VAR)
+      - pattern: $DB->insert(...)->fields([..., $COL => $STR . $VAR, ...])
+  pattern-sanitizers:
+  - pattern: (int) $VAR
+  - pattern: (string) $VAR
+  - pattern: $DB->escapeLike(...)
+  - pattern: $QUERY->condition(...)
+  - pattern: \Drupal::database()->condition(...)

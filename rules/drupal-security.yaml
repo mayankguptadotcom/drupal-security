@@ -1,0 +1,13 @@
+# Drupal Security Semgrep Rules — ALL versions
+# Use: semgrep --config rules/drupal-security.yaml
+
+rules:
+  - rules/access-control/*.yaml
+  - rules/cryptography/*.yaml
+  - rules/info-disclosure/*.yaml
+  - rules/injection/*.yaml
+  - rules/injection-deserialization/*.yaml
+  - rules/logging/*.yaml
+  - rules/path-traversal/*.yaml
+  - rules/ssrf/*.yaml
+  - rules/xss/*.yaml

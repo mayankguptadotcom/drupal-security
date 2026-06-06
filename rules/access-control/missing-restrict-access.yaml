@@ -1,0 +1,24 @@
+rules:
+- id: drupal.access-control.missing-restrict-access
+  message: 'Dangerous permission (PHP code, arbitrary HTML) missing restrict access:
+    true. Add it for admin UI security warning.'
+  severity: WARNING
+  languages:
+  - yaml
+  metadata:
+    category: security
+    drupal_versions:
+    - D8
+    - D9
+    - D10
+    - D11
+    dup_class: access-role
+    confidence: HIGH
+    cwe: CWE-863
+    owasp: A01:2025 - Broken Access Control
+    source_url: https://www.drupal.org/project/projectapplications/issues/3063495
+  patterns:
+  - pattern-inside: 'title: ...
+
+      description: ...'
+  - pattern-not: 'restrict access: true'

@@ -1,0 +1,31 @@
+rules:
+- id: drupal.access-control.user-id-from-post
+  message: User identity derived from POST/request data allows impersonation. Use
+    \Drupal::currentUser()->id() from the authenticated session.
+  severity: ERROR
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D8
+    - D9
+    - D10
+    - D11
+    dup_class: access-ownership
+    confidence: HIGH
+    cwe: CWE-863
+    owasp: A01:2025 - Broken Access Control
+    source_url: https://www.drupal.org/project/projectapplications/issues/3068397
+  mode: taint
+  pattern-sources:
+  - patterns:
+    - pattern-either:
+      - pattern: $DATA = json_decode($REQUEST->getContent(), true)
+      - pattern: $REQUEST->request->all()
+  pattern-sinks:
+  - patterns:
+    - pattern-either:
+      - pattern: $STORAGE->save($VAR['user_id'], ...)
+      - pattern: $STORAGE->save($VAR['uid'], ...)
+      - pattern: $TYPE::load($VAR['uid'])

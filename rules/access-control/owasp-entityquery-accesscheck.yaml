@@ -1,0 +1,21 @@
+rules:
+- id: drupal.access-control.entityquery-missing-accesscheck
+  message: EntityQuery without explicit .accessCheck(). Required in Drupal 9.2+, throws
+    errors in Drupal 10+. Add .accessCheck(TRUE) or .accessCheck(FALSE).
+  severity: WARNING
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D9
+    - D10
+    - D11
+    dup_class: access-entity-query
+    confidence: HIGH
+    cwe: CWE-862
+    owasp: A01:2025 - Broken Access Control
+  patterns:
+  - pattern: $EM->getStorage($TYPE)->getQuery()->...->execute()
+  - pattern-not: '...->accessCheck(TRUE)->...'
+  - pattern-not: '...->accessCheck(FALSE)->...'

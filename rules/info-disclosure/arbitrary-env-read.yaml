@@ -1,0 +1,22 @@
+rules:
+- id: drupal.info-disclosure.arbitrary-env-read
+  message: Arbitrary environment variable key read from config allows disclosure of
+    secrets. Whitelist allowed env variable names.
+  severity: ERROR
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D8
+    - D9
+    - D10
+    - D11
+    dup_class: info-env
+    confidence: HIGH
+    cwe: CWE-200
+    owasp: A02:2025 - Security Misconfiguration
+    source_url: https://www.drupal.org/project/projectapplications/issues/3569572
+  patterns:
+  - pattern: $CONFIG->get($ENV_KEY)
+  - pattern: $_ENV[$CONFIG_VAR]
