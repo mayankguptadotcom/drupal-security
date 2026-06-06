@@ -25,7 +25,6 @@ from patterns_library import (
     taint_source_block, taint_sink_block, taint_sanitizer_list,
 )
 
-DYNAMIC_RULES_PATH = "dynamic_rules.json"
 RULES_DIR = "rules"
 
 

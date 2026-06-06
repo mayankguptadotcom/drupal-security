@@ -17,7 +17,6 @@ This ensures:
 """
 
 import os
-import sys
 import json
 import hashlib
 import re
@@ -27,8 +26,40 @@ import yaml
 RULES_DIR = "rules"
 DEDUP_REPORT = "dedup_report.json"
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "updater"))
-from rule_dedup import similarity as jaccard_similarity, _tokenize
+
+_STOPWORDS = frozenset(
+    [
+        "a", "an", "the", "in", "on", "at", "to", "for", "of", "and", "or",
+        "is", "are", "be", "by", "with", "from", "as", "that", "this", "it",
+        "its", "via", "use", "using", "when", "not", "do", "does", "should",
+        "must", "can", "will", "any", "all", "also", "always", "never",
+        "if", "else", "then", "true", "false", "null", "new", "return",
+    ]
+)
+
+
+def _tokenize(text: str) -> frozenset:
+    if not text:
+        return frozenset()
+    tokens = re.findall(r"[a-z0-9_]+", text.lower())
+    return frozenset(t for t in tokens if t not in _STOPWORDS and len(t) > 1)
+
+
+def jaccard_similarity(rule_a: dict, rule_b: dict) -> float:
+    """Return a 0–1 Jaccard similarity score between two rule dicts."""
+    def _rule_tokens(rule: dict) -> frozenset:
+        title_tokens = _tokenize(rule.get("title", ""))
+        desc_tokens = _tokenize(rule.get("description", ""))
+        return title_tokens | title_tokens | desc_tokens
+
+    a = _rule_tokens(rule_a)
+    b = _rule_tokens(rule_b)
+    if not a and not b:
+        return 1.0
+    union = a | b
+    if not union:
+        return 0.0
+    return len(a & b) / len(union)
 
 
 def _get_drupal_versions(rule: dict) -> list:
