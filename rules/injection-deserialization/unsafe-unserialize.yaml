@@ -17,7 +17,9 @@ rules:
     confidence: HIGH
     cwe: CWE-502
     owasp: A08:2025 - Data Integrity Failures
-    source_url: https://www.drupal.org/project/projectapplications/issues/3431451
+    source_sa_urls:
+      - https://www.drupal.org/project/projectapplications/issues/3431451
+      - https://www.drupal.org/sa-contrib-2026-038
   mode: taint
   pattern-sources:
   - patterns:
@@ -35,4 +37,6 @@ rules:
   pattern-sinks:
   - patterns:
     - pattern-either:
-      - pattern: unserialize($DATA)
+      - pattern-either:
+          - pattern: unserialize($DATA)
+          - pattern: unserialize(base64_decode($DATA))

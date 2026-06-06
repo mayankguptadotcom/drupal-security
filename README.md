@@ -67,15 +67,6 @@ python3 semgrep_pipeline.py --deduplicate      # Remove duplicates
 python3 semgrep_pipeline.py --publish          # Git commit + tag + push
 ```
 
-### Keyless Mode (No Gemini API Key)
-
-By default, the LLM stage produces a `semgrep_prompt.md` file with structured prompts. Copy each section into your preferred LLM (Claude, ChatGPT, etc.) and paste the resulting YAML back into `rules/`.
-
-To use Gemini API (requires `GEMINI_API_KEY`):
-```bash
-python3 semgrep_pipeline.py --full-pipeline --gemini
-```
-
 ---
 
 ## Rule Categories
@@ -112,4 +103,3 @@ python3 semgrep_pipeline.py --full-pipeline --gemini
 
 - Python 3.8+
 - `requests`, `pyyaml`, `semgrep` (`pip install -r semgrep/requirements.txt`)
-- `GEMINI_API_KEY` (optional, for automated LLM rule generation)

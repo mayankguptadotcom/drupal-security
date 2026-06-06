@@ -1,12 +1,16 @@
 """
-llm_rule_generator.py — Generate Semgrep YAML rules from SA diffs using LLM.
+llm_rule_generator.py — Prepare SA diffs for Semgrep rule generation.
 
-Reads advisories + diffs from pipeline.db (SQLite), feeds each diff to Gemini
-or generates keyless prompts for manual LLM copy-paste. Writes generated rules
-to rules/ subdirectories.
+Reads advisories + diffs from pipeline.db (SQLite), writes each diff to
+semgrep_prompt.md for the assistant to analyze and generate rules directly.
 
-Dual-mode: Gemini API if GEMINI_API_KEY is set, otherwise generates a
-semgrep_prompt.md file for manual copy-paste to any LLM.
+No external LLM APIs — the assistant reads the diffs and outputs Semgrep
+YAML rules inline using its own capabilities.
+
+When a generated rule matches an existing canonical rule's vulnerability
+class (dup_class) with overlapping Drupal versions, the SA URL is merged
+into the existing rule's source_sa_urls metadata instead of creating a
+new file.
 """
 
 import os, sys, json, re, sqlite3
@@ -17,66 +21,16 @@ DIFFS_DIR = "diffs"
 RULES_DIR = "rules"
 PROMPT_FILE = "semgrep_prompt.md"
 
-MODEL_NAME = "gemini-1.5-flash"
 
-SYSTEM_PROMPT = """You are a Drupal security expert and Semgrep rule author specializing in PHP static analysis.
-
-Your task: analyze a git diff that shows the fix for a known CVE in a Drupal module, and generate one or more Semgrep YAML rules that detect the vulnerable pattern.
-
-## Rule Format
-Generate a YAML list of rules. Each rule MUST have:
-
-- **id**: `drupal.{category}.{descriptive-slug}` — e.g., `drupal.xss.unsanitized-render-output`
-- **message**: >- Clear description of the vulnerability AND how to fix it
-- **severity**: ERROR (confirmed vuln), WARNING (likely vuln), or INFO (defense-in-depth)
-- **languages**: [php] for PHP code, [yaml] for routing/permission files, [generic] for Twig templates
-- **metadata**:
-    - category: security
-    - cwe: "CWE-..." (look up the correct CWE)
-    - owasp: "A01:2025 - Broken Access Control" (or appropriate category)
-    - source_sa_url: URL of the SA advisory
-    - confidence: HIGH
-- **mode**: Either `mode: taint` with pattern-sources/pattern-sinks for data-flow, or `patterns:` for simple matches.
-
-## Drupal-Specific Context
-- User input comes from: $request->query->get(), $stack->getCurrentRequest()->query->get(), $form_state->getValue(), $config->get()
-- No $_GET/$_POST superglobals — DrupalPractice bans them
-- XSS sinks: #markup, #options, Twig |raw, inline <script> tags
-- SQL injection sinks: DBTNG where()/orderBy() with concatenation, db_query() with concatenation
-- Access control: routes missing _permission, EntityQuery missing accessCheck(), role checks instead of permissions
-- Use taint mode for SQL injection, XSS, and deserialization vulnerabilities
-
-## Output Format
-Return ONLY a YAML list of rules. No markdown, no explanation — just valid YAML.
-Example:
-```yaml
-- id: drupal.xss.unsanitized-render-output
-  message: >-
-    Untrusted data reaches render output without sanitization. Use Html::escape() or Xss::filter().
-  severity: ERROR
-  languages: [php]
-  metadata:
-    category: security
-    cwe: "CWE-79"
-    owasp: "A05:2025 - Injection"
-    source_sa_url: "https://www.drupal.org/sa-contrib-2026-042"
-    confidence: HIGH
-  mode: taint
-  pattern-sources:
-    - patterns:
-        - pattern-either:
-            - pattern: $REQUEST->query->get(...)
-            - pattern: $FORM_STATE->getValue(...)
-  pattern-sinks:
-    - patterns:
-        - pattern-either:
-            - pattern: "[..., '#markup' => $DATA, ...]"
-  pattern-sanitizers:
-    - pattern: Html::escape(...)
-```
-
-If the diff doesn't contain a distinct vulnerability pattern (e.g., just version bumps, config changes, or URL updates), return `[]`. Do not generate rules for non-security changes.
-"""
+CATEGORY_FROM_CWE = {
+    "CWE-89": "injection", "CWE-79": "xss", "CWE-78": "injection",
+    "CWE-502": "injection-deserialization", "CWE-352": "access-control",
+    "CWE-862": "access-control", "CWE-863": "access-control",
+    "CWE-200": "info-disclosure", "CWE-327": "cryptography",
+    "CWE-330": "cryptography", "CWE-916": "cryptography",
+    "CWE-601": "access-control", "CWE-918": "ssrf",
+    "CWE-22": "path-traversal", "CWE-117": "logging", "CWE-611": "injection",
+}
 
 
 def _get_db():
@@ -86,22 +40,48 @@ def _get_db():
 
 
 def _category_from_cwe(cwe: str) -> str:
-    mapping = {
-        "CWE-89": "injection", "CWE-79": "xss", "CWE-78": "injection",
-        "CWE-502": "injection-deserialization", "CWE-352": "access-control",
-        "CWE-862": "access-control", "CWE-863": "access-control",
-        "CWE-200": "info-disclosure", "CWE-327": "cryptography",
-        "CWE-330": "cryptography", "CWE-916": "cryptography",
-        "CWE-601": "access-control", "CWE-918": "ssrf",
-        "CWE-22": "path-traversal", "CWE-117": "logging", "CWE-611": "injection",
-    }
-    return mapping.get(cwe, "misconfiguration")
+    return CATEGORY_FROM_CWE.get(cwe, "misconfiguration")
 
 
-def _rule_filename(rule: dict) -> str:
-    rule_id = rule.get("id", "unknown")
-    slug = rule_id.replace("drupal.", "").replace(".", "-")
-    return f"{slug}.yaml"
+def _load_existing_rules(rules_dir: str) -> dict:
+    """Load all existing rules indexed by dup_class."""
+    by_class = {}
+    for root, dirs, files in os.walk(rules_dir):
+        for filename in files:
+            if not filename.endswith(".yaml") or filename.startswith("."):
+                continue
+            if filename.startswith("drupal-security"):
+                continue
+            filepath = os.path.join(root, filename)
+            try:
+                with open(filepath, "r") as f:
+                    data = yaml.safe_load(f)
+                if data and isinstance(data, dict) and "rules" in data:
+                    for rule in data["rules"]:
+                        dup_class = rule.get("metadata", {}).get("dup_class", "")
+                        if dup_class:
+                            if dup_class not in by_class:
+                                by_class[dup_class] = []
+                            by_class[dup_class].append({"rule": rule, "filepath": filepath})
+            except Exception:
+                pass
+    return by_class
+
+
+def _find_canonical_rule(new_rule: dict, existing_by_class: dict) -> dict | None:
+    """Check if a canonical rule already exists for this vulnerability class."""
+    new_class = new_rule.get("metadata", {}).get("dup_class", "")
+    if not new_class or new_class not in existing_by_class:
+        return None
+
+    new_versions = set(new_rule.get("metadata", {}).get("drupal_versions", []))
+    for entry in existing_by_class[new_class]:
+        existing = entry["rule"]
+        existing_versions = set(existing.get("metadata", {}).get("drupal_versions", []))
+        # If versions overlap or either is empty, it's a match
+        if not new_versions or not existing_versions or new_versions & existing_versions:
+            return entry
+    return None
 
 
 def _validate_rule_structure(rule: dict) -> bool:
@@ -116,69 +96,60 @@ def _validate_rule_structure(rule: dict) -> bool:
     return True
 
 
-def _extract_yaml_from_response(text: str) -> list:
-    text = text.strip()
-    fence_match = re.search(r"```(?:yaml)?\s*\n?(.*?)```", text, re.DOTALL)
-    if fence_match:
-        text = fence_match.group(1).strip()
-    lines = text.split("\n")
-    cleaned = [l for l in lines if l.strip() not in ("```", "```yaml")]
-    text = "\n".join(cleaned)
-    try:
-        parsed = yaml.safe_load(text)
-        if isinstance(parsed, list): return parsed
-        if isinstance(parsed, dict) and "id" in parsed: return [parsed]
-    except yaml.YAMLError:
-        pass
-    return []
+def save_rule(rule: dict, sa_id: str, url: str, project_root: str = None, existing_by_class: dict = None):
+    """Save a rule, merging SA URL into existing canonical rule if one exists."""
+    if "metadata" not in rule:
+        rule["metadata"] = {}
+
+    # Check if a canonical rule already exists
+    if existing_by_class:
+        match = _find_canonical_rule(rule, existing_by_class)
+        if match:
+            existing_rule = match["rule"]
+            existing_fp = match["filepath"]
+            existing_urls = existing_rule.get("metadata", {}).get("source_sa_urls", [])
+            if isinstance(existing_urls, str):
+                existing_urls = [existing_urls]
+            if url and url not in existing_urls:
+                existing_urls.append(url)
+                existing_rule["metadata"]["source_sa_urls"] = sorted(set(existing_urls))
+                existing_rule["metadata"].pop("source_sa_url", None)
+                # Write back the updated file
+                with open(existing_fp, "r") as f:
+                    data = yaml.safe_load(f)
+                with open(existing_fp, "w") as f:
+                    yaml.dump(data, f, default_flow_style=False, allow_unicode=True)
+                print(f"    -> merged SA URL into {existing_fp}")
+                return existing_fp
+
+    # No existing canonical rule — create a new one
+    if url:
+        rule["metadata"]["source_sa_urls"] = [url]
+    rule["metadata"].pop("source_sa_url", None)
+    if "drupal_versions" not in rule["metadata"]:
+        rule["metadata"]["drupal_versions"] = ["D8", "D9", "D10", "D11"]
+
+    cwe = rule.get("metadata", {}).get("cwe", "")
+    category = _category_from_cwe(cwe)
+    slug = rule.get("id", "unknown").replace("drupal.", "").replace(".", "-")
+    filename = f"{slug}.yaml"
+    filepath = os.path.join(project_root or ".", RULES_DIR, category, filename)
+    os.makedirs(os.path.dirname(filepath), exist_ok=True)
+
+    if os.path.exists(filepath):
+        base, ext = os.path.splitext(filename)
+        filepath = os.path.join(project_root or ".", RULES_DIR, category, f"{base}-{sa_id}{ext}")
+
+    with open(filepath, "w") as f:
+        yaml.dump({"rules": [rule]}, f, default_flow_style=False, allow_unicode=True)
+
+    print(f"    -> {filepath}")
+    return filepath
 
 
-def _generate_with_gemini(diff_text: str, sa_context: str) -> list:
-    import google.generativeai as genai
-    api_key = os.environ.get("GEMINI_API_KEY")
-    if not api_key:
-        print("  No GEMINI_API_KEY set, skipping.")
-        return []
-    genai.configure(api_key=api_key)
-    model = genai.GenerativeModel(model_name=MODEL_NAME, system_instruction=SYSTEM_PROMPT)
-    prompt = f"""Context: {sa_context}
-
-Git diff showing the security fix:
-```diff
-{diff_text[:20000]}
-```
-Generate Semgrep YAML rules for the vulnerability patterns in this diff."""
-    try:
-        response = model.generate_content(prompt)
-        return _extract_yaml_from_response(response.text)
-    except Exception as e:
-        print(f"    Gemini API error: {e}")
-        return []
-
-
-def _generate_keyless_prompt(diff_text: str, sa_context: str, project_root: str) -> list:
-    prompt_dir = project_root or "."
-    prompt_path = os.path.join(prompt_dir, PROMPT_FILE)
-    content = f"""
-## SA Context
-{sa_context}
-
----
-
-## Git Diff
-```diff
-{diff_text[:20000]}
-```
-
----
-"""
-    with open(prompt_path, "a") as f:
-        f.write(content)
-    return []
-
-
-def generate_rules(project_root=None, use_gemini=False):
-    if project_root: os.chdir(project_root)
+def generate_rules(project_root=None):
+    if project_root:
+        os.chdir(project_root)
 
     conn = _get_db()
     rows = conn.execute(
@@ -190,7 +161,6 @@ def generate_rules(project_root=None, use_gemini=False):
         conn.close()
         return
 
-    # Gather SAs that need rule generation
     to_process = []
     for row in rows:
         sa_id = row["sa_id"]
@@ -203,38 +173,29 @@ def generate_rules(project_root=None, use_gemini=False):
         conn.close()
         return
 
-    print(f"Generating rules for {len(to_process)} advisories...")
+    # Load existing canonical rules for merge detection
+    rules_dir = os.path.join(project_root or ".", RULES_DIR)
+    existing_by_class = _load_existing_rules(rules_dir)
+    total_existing = sum(len(v) for v in existing_by_class.values())
+    print(f"Loaded {total_existing} existing canonical rules across {len(existing_by_class)} vulnerability classes.")
 
-    # Keyless mode: prepare prompt file
-    if not use_gemini and not os.environ.get("GEMINI_API_KEY"):
-        prompt_path = os.path.join(project_root or ".", PROMPT_FILE)
-        with open(prompt_path, "w") as f:
-            f.write(f"# Drupal Semgrep Rule Generation Prompts\n")
-            f.write(f"# SYSTEM PROMPT (copy ONCE into your LLM):\n")
-            f.write(f"{SYSTEM_PROMPT}\n\n")
-            f.write(f"# --- Below: individual diff prompts ---\n\n")
-        print(f"Keyless mode: writing prompts to {PROMPT_FILE}")
-        print(f"  Copy the SYSTEM PROMPT above into your LLM first.")
-        print(f"  Then paste each diff below, one at a time.")
-        print(f"  Paste the resulting YAML rules back into rules/.\n")
+    prompt_path = os.path.join(project_root or ".", PROMPT_FILE)
+    with open(prompt_path, "w") as f:
+        f.write("# Drupal SA Diffs — Ready for Rule Generation\n\n")
+        f.write("The assistant reads each diff below, analyzes the vulnerability pattern,\n")
+        f.write("and generates Semgrep YAML rules directly.\n\n")
+        f.write("**IMPORTANT**: Rules must use GENERIC names (not SA-specific). ")
+        f.write("Multiple SAs revealing the same vulnerability pattern should map to one canonical rule.\n")
+        f.write("Use `source_sa_urls` (list) in metadata, not `source_sa_url`.\n\n")
 
-    generated = 0
+    print(f"Writing {len(to_process)} diff prompts to {PROMPT_FILE}...")
+
     for sa, diff_path in to_process:
         sa_id = sa["sa_id"]
         project = sa.get("project_machine_name", "unknown")
         severity = sa.get("severity", "Unknown")
         vuln_type = sa.get("vuln_type", "Unknown")
         url = sa.get("url", "")
-        fixed_ver = sa.get("fixed_version", "")
-
-        sa_context = (
-            f"SA ID: {sa_id}\n"
-            f"Project: {project}\n"
-            f"Severity: {severity}\n"
-            f"Vulnerability Type: {vuln_type}\n"
-            f"Fixed Version: {fixed_ver}\n"
-            f"SA URL: {url}"
-        )
 
         with open(diff_path, "r") as f:
             diff_text = f.read()
@@ -242,51 +203,16 @@ def generate_rules(project_root=None, use_gemini=False):
         if not diff_text.strip():
             continue
 
-        print(f"  [{sa_id}] {project} — {vuln_type}...")
-        print(f"    Diff size: {len(diff_text)} chars, {len(diff_text.splitlines())} lines")
+        print(f"  [{sa_id}] {project} — {vuln_type}")
 
-        if use_gemini or os.environ.get("GEMINI_API_KEY"):
-            rules = _generate_with_gemini(diff_text, sa_context)
-        else:
-            rules = _generate_keyless_prompt(diff_text, sa_context, project_root)
+        with open(prompt_path, "a") as f:
+            f.write(f"---\n\n")
+            f.write(f"## {sa_id}: {project}\n")
+            f.write(f"- Severity: {severity}\n")
+            f.write(f"- Type: {vuln_type}\n")
+            f.write(f"- URL: {url}\n\n")
+            f.write(f"```diff\n{diff_text[:20000]}\n```\n\n")
 
-        if not rules:
-            continue
-
-        for rule in rules:
-            if not _validate_rule_structure(rule):
-                continue
-
-            if "metadata" not in rule:
-                rule["metadata"] = {}
-            if "source_sa_url" not in rule["metadata"] and url:
-                rule["metadata"]["source_sa_url"] = url
-            if "drupal_versions" not in rule["metadata"]:
-                rule["metadata"]["drupal_versions"] = ["D8", "D9", "D10", "D11"]
-
-            cwe = rule.get("metadata", {}).get("cwe", "")
-            category = _category_from_cwe(cwe)
-            filename = _rule_filename(rule)
-            filepath = os.path.join(RULES_DIR, category, filename)
-            os.makedirs(os.path.dirname(filepath), exist_ok=True)
-
-            # Avoid overwriting: append SA ID suffix
-            if os.path.exists(filepath):
-                base, ext = os.path.splitext(filename)
-                filepath = os.path.join(RULES_DIR, category, f"{base}-{sa_id}{ext}")
-
-            with open(filepath, "w") as f:
-                yaml.dump({"rules": [rule]}, f, default_flow_style=False, allow_unicode=True)
-
-            generated += 1
-            print(f"    → {filepath}")
-
-        # Mark as processed
-        conn.execute(
-            "UPDATE advisories SET rule_status='generated', rule_file_paths=? WHERE sa_id=?",
-            (filepath, sa_id)
-        )
-
-    conn.commit()
     conn.close()
-    print(f"\nGenerated {generated} new Semgrep rules.")
+    print(f"\nPrompts written to {PROMPT_FILE}")
+    print("Ask the assistant to generate rules from these diffs.")

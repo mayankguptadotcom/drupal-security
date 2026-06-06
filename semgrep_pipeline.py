@@ -104,7 +104,6 @@ Full automation:
     group.add_argument("--status", action="store_true", help="Show pipeline progress across all SAs")
     group.add_argument("--benchmark", action="store_true", help="Run rules against test-corpus/, measure TP/FP/FN + timing")
 
-    parser.add_argument("--gemini", action="store_true", help="Use Gemini API for LLM stages (requires GEMINI_API_KEY)")
     parser.add_argument("--dry-run", action="store_true", help="Publish: dry run without pushing")
     parser.add_argument("--max-pages", type=int, default=5, help="Max API pages to fetch for --scrape (default: 5 = ~500 issues)")
 
@@ -117,11 +116,6 @@ Full automation:
     sys.path.insert(0, semgrep_pkg)
     os.chdir(project_root)
 
-    if (args.generate or args.seed) and not args.gemini and not os.environ.get("GEMINI_API_KEY"):
-        print("\n[Notice] No GEMINI_API_KEY environment variable detected.")
-        print("Falling back to keyless prompt-generation mode.")
-        print("The LLM prompt will be written to a .md file for manual copy-paste.\n")
-
     if args.scrape:
         from scrape_advisories import scrape_advisories
         pages = getattr(args, 'max_pages', 5)
@@ -131,7 +125,7 @@ Full automation:
         extract_diffs(project_root=project_root)
     elif args.generate:
         from llm_rule_generator import generate_rules
-        generate_rules(project_root=project_root, use_gemini=args.gemini)
+        generate_rules(project_root=project_root)
     elif args.validate:
         from rule_validator import validate_rules
         validate_rules(project_root=project_root)
@@ -157,7 +151,7 @@ Full automation:
         print("\n[Stage 2/7] Extracting git diffs...")
         extract_diffs(project_root=project_root)
         print("\n[Stage 3/7] Generating Semgrep rules via LLM...")
-        generate_rules(project_root=project_root, use_gemini=args.gemini)
+        generate_rules(project_root=project_root)
         print("\n[Stage 4/7] Validating rules (schema)...")
         validate_rules(project_root=project_root)
         print("\n[Stage 5/7] Benchmarking against test corpus...")
@@ -171,7 +165,7 @@ Full automation:
         print("=" * 60)
     elif args.seed:
         from rule_seeder import seed_all_rules
-        seed_all_rules(project_root=project_root, use_gemini=args.gemini)
+        seed_all_rules(project_root=project_root)
     elif args.benchmark:
         from benchmark import benchmark_rules
         benchmark_rules(project_root=project_root)

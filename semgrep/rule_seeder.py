@@ -705,7 +705,7 @@ def _write_rule(category: str, filename: str, rule: dict, rules_dir: str) -> str
     return filepath
 
 
-def seed_all_rules(project_root=None, use_gemini=False):
+def seed_all_rules(project_root=None):
     if project_root:
         os.chdir(project_root)
 

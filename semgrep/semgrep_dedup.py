@@ -1,19 +1,21 @@
 """
-semgrep_dedup.py — Version-aware Semgrep rule deduplication.
+semgrep_dedup.py — Canonical Semgrep rule deduplication with SA URL merging.
+
+When two rules target the same vulnerability class (dup_class) with overlapping
+Drupal versions, the stronger rule is kept and the weaker rule's SA URLs are
+merged into it. This ensures one canonical rule per vulnerability class rather
+than N near-duplicate rules from N different SAs.
 
 Three-phase dedup:
-  1. Exact pattern hash — identical patterns are duplicates regardless
-  2. Class + version intersection — same dup_class + overlapping versions = candidate dup
-     BUT rules targeting DIFFERENT Drupal versions with no overlap are NOT duplicates
-  3. Detection scope ranking — within the same class+version intersection:
-     - taint > pattern (taint is more comprehensive, subsumes pattern rules)
-     - More versions > fewer versions (keep the broader rule)
-     - Higher confidence > lower confidence
+  1. Exact pattern hash — identical patterns are merged (SA URLs combined)
+  2. Class + version intersection — same dup_class + overlapping versions:
+     merge SA URLs into the stronger rule, remove the weaker one
+  3. Semantic fallback — Jaccard similarity on message text catches paraphrases
 
-This ensures:
-  - A D7-only db_query rule and a D8+ DBTNG taint rule are both kept (different versions)
-  - A D8+ taint SQLi rule subsumes a D8+ pattern SQLi rule (same class+versions, taint wins)
-  - Two near-identical rules for the same CWE across D8-D11 get deduped (same class+overlap)
+Within phase 2, the kept rule is chosen by:
+  - taint > pattern (taint is more comprehensive)
+  - broader version range > narrower
+  - higher confidence > lower
 """
 
 import os
@@ -26,8 +28,7 @@ import yaml
 RULES_DIR = "rules"
 DEDUP_REPORT = "dedup_report.json"
 
-
-_STOPWORDS = frozenset(
+STOPWORDS = frozenset(
     [
         "a", "an", "the", "in", "on", "at", "to", "for", "of", "and", "or",
         "is", "are", "be", "by", "with", "from", "as", "that", "this", "it",
@@ -42,14 +43,14 @@ def _tokenize(text: str) -> frozenset:
     if not text:
         return frozenset()
     tokens = re.findall(r"[a-z0-9_]+", text.lower())
-    return frozenset(t for t in tokens if t not in _STOPWORDS and len(t) > 1)
+    return frozenset(t for t in tokens if t not in STOPWORDS and len(t) > 1)
 
 
 def jaccard_similarity(rule_a: dict, rule_b: dict) -> float:
-    """Return a 0–1 Jaccard similarity score between two rule dicts."""
+    """Return a 0-1 Jaccard similarity score between two rule dicts."""
     def _rule_tokens(rule: dict) -> frozenset:
-        title_tokens = _tokenize(rule.get("title", ""))
-        desc_tokens = _tokenize(rule.get("description", ""))
+        title_tokens = _tokenize(rule.get("id", ""))
+        desc_tokens = _tokenize(rule.get("message", ""))
         return title_tokens | title_tokens | desc_tokens
 
     a = _rule_tokens(rule_a)
@@ -63,7 +64,6 @@ def jaccard_similarity(rule_a: dict, rule_b: dict) -> float:
 
 
 def _get_drupal_versions(rule: dict) -> list:
-    """Extract drupal_versions from rule metadata, return sorted list."""
     versions = rule.get("metadata", {}).get("drupal_versions", [])
     if isinstance(versions, str):
         versions = [v.strip() for v in versions.split(",") if v.strip()]
@@ -71,22 +71,35 @@ def _get_drupal_versions(rule: dict) -> list:
 
 
 def _version_overlap(versions_a: list, versions_b: list) -> bool:
-    """Check if two version lists have any overlap."""
     if not versions_a or not versions_b:
         return True
     return bool(set(versions_a) & set(versions_b))
 
 
 def _get_dup_class(rule: dict) -> str:
-    """Extract dup_class from rule metadata."""
     return rule.get("metadata", {}).get("dup_class", "")
 
 
+def _get_sa_urls(rule: dict) -> list:
+    """Get SA URLs from either source_sa_urls (list) or source_sa_url (string)."""
+    meta = rule.get("metadata", {})
+    urls = meta.get("source_sa_urls", [])
+    if isinstance(urls, str):
+        urls = [urls]
+    single = meta.get("source_sa_url")
+    if single and single not in urls:
+        urls.append(single)
+    return urls
+
+
+def _set_sa_urls(rule: dict, urls: list):
+    """Set source_sa_urls and remove legacy source_sa_url."""
+    rule.setdefault("metadata", {})["source_sa_urls"] = sorted(set(urls))
+    rule["metadata"].pop("source_sa_url", None)
+
+
 def _detection_rank(rule: dict) -> int:
-    """
-    Rank detection strength. Higher = more comprehensive/preferred.
-    taint (3) > patterns with pattern-either (2) > single pattern (1)
-    """
+    """Rank detection strength. Higher = more comprehensive."""
     mode = rule.get("mode", "patterns")
     if mode == "taint":
         return 3
@@ -99,7 +112,6 @@ def _detection_rank(rule: dict) -> int:
 
 
 def _confidence_rank(rule: dict) -> int:
-    """Rank confidence. HIGH (3) > MEDIUM (2) > LOW (1)."""
     conf = rule.get("metadata", {}).get("confidence", "MEDIUM").upper()
     return {"HIGH": 3, "MEDIUM": 2, "LOW": 1}.get(conf, 1)
 
@@ -145,7 +157,6 @@ def _load_all_rules(rules_dir: str) -> dict:
         for filename in files:
             if not filename.endswith(".yaml") or filename.startswith("."):
                 continue
-            # Skip version manifests
             if filename.startswith("drupal-security"):
                 continue
             filepath = os.path.join(root, filename)
@@ -159,75 +170,37 @@ def _load_all_rules(rules_dir: str) -> dict:
     return all_rules
 
 
-def _should_remove_candidate(candidate: dict, existing: dict) -> tuple:
-    """
-    Determine if candidate should be removed in favor of existing.
-    Returns (should_remove: bool, reason: str).
+def _choose_stronger(rule_a: dict, rule_b: dict) -> tuple:
+    """Return (winner, loser) based on detection strength, versions, confidence."""
+    a_rank = _detection_rank(rule_a)
+    b_rank = _detection_rank(rule_b)
+    if a_rank != b_rank:
+        return (rule_a, rule_b) if a_rank > b_rank else (rule_b, rule_a)
 
-    Decision hierarchy:
-      1. Different dup_class → both kept (different vulnerability classes)
-      2. No version overlap → both kept (different Drupal versions)
-      3. Both taint OR both pattern: broader version range wins
-      4. Taint vs pattern: taint subsumes pattern ONLY if taint's versions
-         are a SUPERSET of the pattern's versions (don't lose D7 coverage)
-      5. Same detection rank + same versions: higher confidence wins
-      6. Fallback: semantic Jaccard on message text
-    """
+    a_versions = _get_drupal_versions(rule_a)
+    b_versions = _get_drupal_versions(rule_b)
+    if len(a_versions) != len(b_versions):
+        return (rule_a, rule_b) if len(a_versions) > len(b_versions) else (rule_b, rule_a)
+
+    a_conf = _confidence_rank(rule_a)
+    b_conf = _confidence_rank(rule_b)
+    if a_conf != b_conf:
+        return (rule_a, rule_b) if a_conf > b_conf else (rule_b, rule_a)
+
+    # Tie: prefer the one that appeared first (arbitrary but stable)
+    return (rule_a, rule_b)
+
+
+def _should_merge(candidate: dict, existing: dict) -> bool:
+    """Check if two rules should be merged (same vulnerability class + overlapping versions)."""
     c_class = _get_dup_class(candidate)
     e_class = _get_dup_class(existing)
     if c_class != e_class or not c_class:
-        return False, ""
+        return False
 
     c_versions = _get_drupal_versions(candidate)
     e_versions = _get_drupal_versions(existing)
-
-    if not _version_overlap(c_versions, e_versions):
-        return False, ""
-
-    c_rank = _detection_rank(candidate)
-    e_rank = _detection_rank(existing)
-
-    # Taint subsumes pattern ONLY if taint covers all the pattern's versions too
-    # e.g., D8+ taint shouldn't subsume a D7+ pattern — D7 coverage would be lost
-    if e_rank == 3 and c_rank < 3:
-        if set(c_versions).issubset(set(e_versions)):
-            return True, f"subsumed by taint rule {existing.get('id')} (taint covers same versions)"
-        else:
-            return False, ""
-
-    if c_rank == 3 and e_rank < 3:
-        if set(e_versions).issubset(set(c_versions)):
-            return False, ""  # Candidate taint subsumes existing — keep candidate
-        else:
-            return False, ""
-
-    # Same detection rank: broader version range wins
-    if c_rank == e_rank:
-        if len(e_versions) > len(c_versions):
-            return True, f"narrower version range than {existing.get('id')} ({','.join(e_versions)})"
-        if len(c_versions) > len(e_versions):
-            return False, ""
-
-    # Same versions, same rank: confidence
-    c_conf = _confidence_rank(candidate)
-    e_conf = _confidence_rank(existing)
-    if e_conf > c_conf:
-        return True, f"lower confidence than {existing.get('id')}"
-
-    if c_conf > e_conf:
-        return False, ""
-
-    # Fallback: semantic similarity on message text
-    c_text = candidate.get("message", "") or ""
-    e_text = existing.get("message", "") or ""
-    score = jaccard_similarity(
-        {"title": candidate.get("id", ""), "description": c_text},
-        {"title": existing.get("id", ""), "description": e_text},
-    )
-    if score >= 0.40:
-        return True, f"semantic duplicate of {existing.get('id')} (score: {score:.2f})"
-
-    return False, ""
+    return _version_overlap(c_versions, e_versions)
 
 
 def deduplicate_rules(project_root=None):
@@ -253,70 +226,130 @@ def deduplicate_rules(project_root=None):
 
     hash_map = {}
     removals = []
-    deduped_by_class = {}  # dup_class -> list of kept rules
+    merges = []
+    canonical_by_class = {}  # dup_class -> list of kept rules
 
     for rule in all_rules:
         rule_id = rule.get("id", "unknown")
         filepath = rule.get("_filepath", "unknown")
 
-        # Phase 1: Exact pattern hash
+        # Phase 1: Exact pattern hash — merge SA URLs into existing
         phash = _pattern_hash(rule)
         if phash in hash_map:
-            removals.append((filepath, rule_id, f"exact pattern duplicate of {hash_map[phash]}"))
+            existing_id = hash_map[phash]
+            # Find the existing rule and merge SA URLs
+            for kept in all_rules:
+                if kept.get("id") == existing_id:
+                    existing_urls = _get_sa_urls(kept)
+                    new_urls = _get_sa_urls(rule)
+                    _set_sa_urls(kept, existing_urls + new_urls)
+                    merges.append((filepath, rule_id, f"exact pattern duplicate of {existing_id}, merged SA URLs"))
+                    break
+            removals.append((filepath, rule_id, f"exact pattern duplicate of {existing_id}"))
             continue
         hash_map[phash] = rule_id
 
-        # Phase 2: Class-based dedup
+        # Phase 2: Class-based dedup with SA URL merging
         dup_class = _get_dup_class(rule)
         if not dup_class:
-            continue  # Rules without dup_class are always kept
+            continue
 
-        if dup_class not in deduped_by_class:
-            deduped_by_class[dup_class] = []
+        if dup_class not in canonical_by_class:
+            canonical_by_class[dup_class] = []
 
         should_remove = False
         remove_reason = ""
 
-        for existing in deduped_by_class[dup_class]:
-            remove, reason = _should_remove_candidate(rule, existing)
-            if remove:
-                should_remove = True
-                remove_reason = reason
-                break
+        for existing in canonical_by_class[dup_class]:
+            if _should_merge(rule, existing):
+                winner, loser = _choose_stronger(rule, existing)
+                # Merge SA URLs from loser into winner
+                winner_urls = _get_sa_urls(winner)
+                loser_urls = _get_sa_urls(loser)
+                _set_sa_urls(winner, winner_urls + loser_urls)
+
+                if winner is existing:
+                    # Existing rule wins, remove candidate
+                    should_remove = True
+                    remove_reason = f"merged into {existing.get('id')} (same dup_class, SA URLs combined)"
+                    merges.append((filepath, rule_id, remove_reason))
+                    break
+                else:
+                    # Candidate wins, remove existing
+                    existing_fp = existing.get("_filepath", "unknown")
+                    existing_id = existing.get("id", "unknown")
+                    removals.append((existing_fp, existing_id, f"merged into {rule_id} (stronger detection)"))
+                    canonical_by_class[dup_class].remove(existing)
+                    canonical_by_class[dup_class].append(rule)
+                    break
 
         if should_remove:
             removals.append((filepath, rule_id, remove_reason))
         else:
-            deduped_by_class[dup_class].append(rule)
+            canonical_by_class[dup_class].append(rule)
 
-    # Delete duplicate files
-    for filepath, rule_id, reason in removals:
+    # Phase 3: Semantic fallback — Jaccard on message text
+    # Check remaining rules without dup_class for near-duplicates
+    unclassed = [r for r in all_rules if not _get_dup_class(r) and r.get("_filepath") not in [fp for fp, _, _ in removals]]
+    for i, rule_a in enumerate(unclassed):
+        for rule_b in unclassed[i+1:]:
+            score = jaccard_similarity(rule_a, rule_b)
+            if score >= 0.40:
+                fp = rule_b.get("_filepath", "unknown")
+                rid = rule_b.get("id", "unknown")
+                removals.append((fp, rid, f"semantic duplicate of {rule_a.get('id')} (score: {score:.2f})"))
+
+    # Deduplicate removals (same filepath might appear multiple times)
+    seen_fps = set()
+    unique_removals = []
+    for fp, rid, reason in removals:
+        if fp not in seen_fps:
+            seen_fps.add(fp)
+            unique_removals.append((fp, rid, reason))
+
+    # Delete duplicate files and write back merged rules
+    for filepath, rule_id, reason in unique_removals:
         rel = os.path.relpath(filepath, project_root or ".")
-        print(f"  ✗ {rel} / {rule_id}: {reason}")
+        print(f"  x {rel} / {rule_id}: {reason}")
         try:
             os.remove(filepath)
         except Exception as e:
             print(f"    Could not remove: {e}")
 
-    kept = len(all_rules) - len(removals)
-    print(f"\nDedup complete: {kept} rules kept, {len(removals)} removed.")
+    # Write back any rules that had SA URLs merged
+    for filepath, rule_list in rules_map.items():
+        if filepath in seen_fps:
+            continue
+        # Check if any rule in this file had URLs merged
+        for rule in rule_list:
+            if "source_sa_urls" in rule.get("metadata", {}):
+                rule.pop("_filepath", None)
+                with open(filepath, "w") as f:
+                    yaml.dump({"rules": rule_list}, f, default_flow_style=False, allow_unicode=True)
+                break
+
+    kept = len(all_rules) - len(unique_removals)
+    print(f"\nDedup complete: {kept} rules kept, {len(unique_removals)} removed, {len(merges)} merged.")
 
     # Summarize per dup_class
-    print("\nRules by detection class:")
-    for dup_class, rules in sorted(deduped_by_class.items()):
+    print("\nCanonical rules by vulnerability class:")
+    for dup_class, rules in sorted(canonical_by_class.items()):
         version_sets = {}
         for r in rules:
             vs = ",".join(_get_drupal_versions(r))
             version_sets[vs] = version_sets.get(vs, 0) + 1
         summary = ", ".join(f"{n} [{vs}]" for vs, n in sorted(version_sets.items()))
-        print(f"  {dup_class:30s} {len(rules):>2} rules — {summary}")
+        sa_count = sum(len(_get_sa_urls(r)) for r in rules)
+        print(f"  {dup_class:30s} {len(rules):>2} rules, {sa_count} SA refs — {summary}")
 
     report = {
         "total_loaded": len(all_rules),
         "kept": kept,
-        "removed": len(removals),
-        "removals": [{"filepath": fp, "rule_id": rid, "reason": r} for fp, rid, r in removals],
-        "dedup_by_class": {dc: len(rules) for dc, rules in deduped_by_class.items()},
+        "removed": len(unique_removals),
+        "merged": len(merges),
+        "removals": [{"filepath": fp, "rule_id": rid, "reason": r} for fp, rid, r in unique_removals],
+        "merges": [{"filepath": fp, "rule_id": rid, "reason": r} for fp, rid, r in merges],
+        "dedup_by_class": {dc: len(rules) for dc, rules in canonical_by_class.items()},
     }
     report_path = os.path.join(project_root or ".", DEDUP_REPORT)
     with open(report_path, "w") as f:

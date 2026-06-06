@@ -1,0 +1,26 @@
+rules:
+  - id: drupal.xss.markup-create-untrusted-input
+    message: >-
+      Markup::create() is called on potentially untrusted content, bypassing
+      Twig auto-escaping. Sanitize with Xss::filter() and Html::escape()
+      before creating Markup objects from external data.
+    severity: ERROR
+    languages: [php]
+    metadata:
+      category: security
+      cwe: "CWE-79"
+      owasp: "A03:2025 - Injection"
+      confidence: HIGH
+      drupal_versions: ["D9", "D10", "D11"]
+      dup_class: xss-render
+      source_sa_urls:
+        - "https://www.drupal.org/sa-contrib-2026-042"
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: $RESPONSE['ct_result_comment']
+          - pattern: $RESULT['ct_result_comment']
+    pattern-sinks:
+      - pattern-either:
+          - pattern: \Drupal\Core\Render\Markup::create(...)
+          - pattern: Markup::create(...)

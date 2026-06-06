@@ -1,0 +1,23 @@
+rules:
+  - id: drupal.access-control.view-with-overly-permissive-access
+    message: >-
+      A Views display uses the 'access content' permission, which is granted
+      to nearly all authenticated users. Use a more specific permission to
+      restrict access to sensitive views.
+    severity: WARNING
+    languages: [yaml]
+    metadata:
+      category: security
+      cwe: "CWE-862"
+      owasp: "A01:2025 - Broken Access Control"
+      confidence: MEDIUM
+      drupal_versions: ["D9", "D10", "D11"]
+      dup_class: access-entity
+      source_sa_urls:
+        - "https://www.drupal.org/sa-contrib-2026-039"
+    patterns:
+      - pattern: |
+          access:
+            type: perm
+            options:
+              perm: 'access content'

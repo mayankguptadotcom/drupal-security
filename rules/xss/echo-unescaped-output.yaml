@@ -1,0 +1,26 @@
+rules:
+  - id: drupal.xss.echo-unescaped-output
+    message: >-
+      Data from external sources (SAML responses, API callbacks, user input)
+      is echoed directly into HTML without sanitization. Use Xss::filter()
+      or Html::escape() on all untrusted data before rendering.
+    severity: ERROR
+    languages: [php]
+    metadata:
+      category: security
+      cwe: "CWE-79"
+      owasp: "A03:2025 - Injection"
+      confidence: HIGH
+      drupal_versions: ["D9", "D10", "D11"]
+      dup_class: xss-render
+      source_sa_urls:
+        - "https://www.drupal.org/sa-contrib-2026-031"
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: $REQUEST->get(...)
+          - pattern: base64_decode($RESPONSE)
+    pattern-sinks:
+      - patterns:
+          - pattern: echo $X;
+          - focus-metavariable: $X

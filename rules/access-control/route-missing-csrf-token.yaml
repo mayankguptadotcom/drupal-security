@@ -1,0 +1,25 @@
+rules:
+  - id: drupal.access-control.route-missing-csrf-token
+    message: >-
+      A route that performs a state-changing action (logout, session update,
+      AJAX callback) is missing the _csrf_token requirement. Add
+      _csrf_token: 'TRUE' to the route requirements to prevent CSRF attacks.
+    severity: ERROR
+    languages: [yaml]
+    metadata:
+      category: security
+      cwe: "CWE-352"
+      owasp: "A01:2025 - Broken Access Control"
+      confidence: HIGH
+      drupal_versions: ["D9", "D10", "D11"]
+      dup_class: access-csrf
+      source_sa_urls:
+        - "https://www.drupal.org/sa-contrib-2026-030"
+    patterns:
+      - pattern: |
+          requirements:
+            _user_is_logged_in: 'TRUE'
+      - pattern-not: |
+          requirements:
+            _user_is_logged_in: 'TRUE'
+            _csrf_token: 'TRUE'

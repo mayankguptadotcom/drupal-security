@@ -1,0 +1,31 @@
+rules:
+  - id: drupal.xss.entity-field-to-render-output
+    message: >-
+      Entity field value flows into render output (#markup, Markup::create,
+      echo) without sanitization. Use Html::escape() or #plain_text instead
+      of #markup for entity field values.
+    severity: ERROR
+    languages: [php]
+    metadata:
+      category: security
+      cwe: "CWE-79"
+      owasp: "A03:2025 - Injection"
+      confidence: HIGH
+      drupal_versions: ["D8", "D9", "D10", "D11"]
+      dup_class: xss-render
+      source_sa_urls: []
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: $ENTITY->get(...)->value
+          - pattern: $ENTITY->get(...)->getString()
+          - pattern: $ENTITY->getTitle()
+          - pattern: $ENTITY->label()
+    pattern-sinks:
+      - pattern-either:
+          - pattern: |
+              ['#markup' => $DATA]
+          - patterns:
+              - pattern: echo $X;
+              - focus-metavariable: $X
+          - pattern: Markup::create($DATA)
