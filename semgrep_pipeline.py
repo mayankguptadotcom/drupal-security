@@ -100,6 +100,7 @@ Full automation:
     group.add_argument("--publish", action="store_true", help="Git commit + tag + push rules/")
     group.add_argument("--full-pipeline", action="store_true", help="Run all stages: scrape → extract-diffs → generate → validate → benchmark → deduplicate → publish")
     group.add_argument("--seed", action="store_true", help="Translate existing rules + OWASP to Semgrep YAML")
+    group.add_argument("--apply-rules", metavar="FILE", help="Parse LLM output file, extract ```yaml blocks, save rules")
     group.add_argument("--sync-sources", action="store_true", help="Sync taint-mode rule sources/sanitizers from patterns_library.py")
     group.add_argument("--compile-skill", action="store_true", help="Build semgrep-skill/SKILL.md from template")
     group.add_argument("--status", action="store_true", help="Show pipeline progress across all SAs")
@@ -128,6 +129,12 @@ Full automation:
         from llm_rule_generator import generate_rules
         from generate_manifests import generate_manifests
         generate_rules(project_root=project_root)
+        print("\nRegenerating version manifests...")
+        generate_manifests(project_root=project_root)
+    elif args.apply_rules:
+        from llm_rule_generator import apply_rules
+        from generate_manifests import generate_manifests
+        apply_rules(output_file=args.apply_rules, project_root=project_root)
         print("\nRegenerating version manifests...")
         generate_manifests(project_root=project_root)
     elif args.sync_sources:
@@ -162,24 +169,24 @@ Full automation:
         from benchmark import benchmark_rules
         from semgrep_dedup import deduplicate_rules
         from registry_publisher import publish_rules
-        print("\n[Stage 1/9] Scraping SA advisories...")
+        print("\n[Stage 1/8] Scraping SA advisories...")
         scrape_advisories(project_root=project_root)
-        print("\n[Stage 2/9] Extracting git diffs...")
+        print("\n[Stage 2/8] Extracting git diffs...")
         extract_diffs(project_root=project_root)
-        print("\n[Stage 3/9] Generating Semgrep rules via LLM...")
+        print("\n[Stage 3/8] Writing LLM prompt (semgrep_prompt.md)...")
         generate_rules(project_root=project_root)
-        print("\n[Stage 4/9] Syncing rule sources from patterns_library...")
+        print("\n  Feed semgrep_prompt.md to your LLM, save output, then run:")
+        print("  python3 semgrep_pipeline.py --apply-rules <llm_output.md>")
+        print("\n[Stage 4/8] Syncing rule sources from patterns_library...")
         sync_rule_sources(project_root=project_root)
-        print("\n[Stage 5/9] Regenerating version manifests...")
+        print("\n[Stage 5/8] Regenerating version manifests...")
         generate_manifests(project_root=project_root)
-        print("\n[Stage 6/9] Validating rules (schema + TP/FP)...")
+        print("\n[Stage 6/8] Validating rules (schema + TP/FP)...")
         validate_rules(project_root=project_root)
-        print("\n[Stage 7/9] Benchmarking against test corpus...")
+        print("\n[Stage 7/8] Benchmarking against test corpus...")
         benchmark_rules(project_root=project_root)
-        print("\n[Stage 8/9] Deduplicating rules...")
+        print("\n[Stage 8/8] Deduplicating rules...")
         deduplicate_rules(project_root=project_root)
-        print("\n[Stage 9/9] Publishing rules...")
-        publish_rules(project_root=project_root, dry_run=args.dry_run)
         print("\n" + "=" * 60)
         print("  Full pipeline complete!")
         print("=" * 60)

@@ -1,13 +1,25 @@
 """
-llm_rule_generator.py — Generate Semgrep rules from SA diffs via LLM API.
+llm_rule_generator.py — Prepare SA diffs for Semgrep rule generation.
 
-Reads advisories + diffs from pipeline.db (SQLite). When an LLM API key
-is present, calls the API to generate Semgrep YAML rules automatically.
-Without an API key, falls back to writing semgrep_prompt.md for manual review.
+Reads advisories + diffs from pipeline.db (SQLite) and writes a prompt
+file (semgrep_prompt.md) containing all diffs and instructions. Feed this
+file to any LLM of your choice — Claude, GPT-4o, Gemini, Llama, Mistral,
+or any other model — then pass the LLM's output to:
 
-API key priority:
-  1. ANTHROPIC_API_KEY → Claude claude-sonnet-4-5 (recommended)
-  2. OPENAI_API_KEY    → gpt-4o
+    python3 semgrep_pipeline.py --apply-rules <llm_output.md>
+
+which parses the ```yaml blocks and saves rules into rules/, merging SA
+URLs into existing canonical rules when the vulnerability class matches.
+
+Workflow:
+    1.  python3 semgrep_pipeline.py --generate
+        → writes semgrep_prompt.md with all unprocessed SA diffs
+
+    2.  Feed semgrep_prompt.md to your preferred LLM and save its response
+        to a file (e.g. llm_output.md)
+
+    3.  python3 semgrep_pipeline.py --apply-rules llm_output.md
+        → parses ```yaml blocks, saves rules, updates manifests
 
 When a generated rule matches an existing canonical rule's vulnerability
 class (dup_class) with overlapping Drupal versions, the SA URL is merged
@@ -16,12 +28,8 @@ new file.
 """
 
 import os
-import sys
-import json
 import re
 import sqlite3
-import time
-import textwrap
 
 import yaml
 
@@ -30,12 +38,8 @@ DIFFS_DIR = "diffs"
 RULES_DIR = "rules"
 PROMPT_FILE = "semgrep_prompt.md"
 
-# Max diff characters to send per API call (leaves headroom for system prompt + response)
+# Max diff characters written per SA in the prompt (keeps prompt manageable)
 MAX_DIFF_CHARS = 12_000
-
-# Retry settings for rate-limit errors
-MAX_RETRIES = 4
-RETRY_BASE_SECONDS = 10
 
 
 CATEGORY_FROM_CWE = {
@@ -50,116 +54,8 @@ CATEGORY_FROM_CWE = {
 
 
 # ============================================================================
-# LLM API helpers
+# Shared helpers
 # ============================================================================
-
-def _load_system_prompt(project_root: str) -> str:
-    """Load the system prompt from semgrep_prompt.md."""
-    prompt_path = os.path.join(project_root, "semgrep_prompt.md")
-    if os.path.exists(prompt_path):
-        with open(prompt_path, "r") as f:
-            return f.read()
-    return "You are an expert Semgrep rule writer for Drupal PHP security. Generate Semgrep YAML rules."
-
-
-def _call_anthropic(system: str, user: str) -> str:
-    """Call Anthropic Claude API. Returns raw text response."""
-    try:
-        import anthropic
-    except ImportError:
-        raise RuntimeError("anthropic package not installed. Run: pip install anthropic")
-
-    api_key = os.environ.get("ANTHROPIC_API_KEY")
-    client = anthropic.Anthropic(api_key=api_key)
-
-    for attempt in range(MAX_RETRIES):
-        try:
-            response = client.messages.create(
-                model="claude-sonnet-4-5",
-                max_tokens=4096,
-                system=system,
-                messages=[{"role": "user", "content": user}],
-            )
-            return response.content[0].text
-        except Exception as e:
-            err = str(e).lower()
-            if "rate_limit" in err or "overloaded" in err or "529" in err:
-                wait = RETRY_BASE_SECONDS * (2 ** attempt)
-                print(f"    Rate limit / overload — retrying in {wait}s (attempt {attempt+1}/{MAX_RETRIES})")
-                time.sleep(wait)
-            else:
-                raise
-    raise RuntimeError(f"Anthropic API failed after {MAX_RETRIES} retries")
-
-
-def _call_openai(system: str, user: str) -> str:
-    """Call OpenAI GPT-4o API. Returns raw text response."""
-    try:
-        import openai
-    except ImportError:
-        raise RuntimeError("openai package not installed. Run: pip install openai")
-
-    api_key = os.environ.get("OPENAI_API_KEY")
-    client = openai.OpenAI(api_key=api_key)
-
-    for attempt in range(MAX_RETRIES):
-        try:
-            response = client.chat.completions.create(
-                model="gpt-4o",
-                max_tokens=4096,
-                messages=[
-                    {"role": "system", "content": system},
-                    {"role": "user", "content": user},
-                ],
-            )
-            return response.choices[0].message.content
-        except Exception as e:
-            err = str(e).lower()
-            if "rate_limit" in err or "429" in err:
-                wait = RETRY_BASE_SECONDS * (2 ** attempt)
-                print(f"    Rate limit — retrying in {wait}s (attempt {attempt+1}/{MAX_RETRIES})")
-                time.sleep(wait)
-            else:
-                raise
-    raise RuntimeError(f"OpenAI API failed after {MAX_RETRIES} retries")
-
-
-def _call_llm(system: str, user: str) -> str | None:
-    """
-    Call whichever LLM API is configured.
-    Returns None if no API key is available (signals fallback to manual mode).
-    """
-    if os.environ.get("ANTHROPIC_API_KEY"):
-        return _call_anthropic(system, user)
-    if os.environ.get("OPENAI_API_KEY"):
-        return _call_openai(system, user)
-    return None  # No API key — caller should fall back to manual prompt
-
-
-def _extract_yaml_blocks(text: str) -> list[dict]:
-    """
-    Extract all ```yaml ... ``` fenced blocks from LLM response and parse as YAML.
-    Returns list of parsed rule dicts (the inner dict under 'rules:').
-    """
-    rules = []
-    # Match fenced yaml blocks
-    pattern = re.compile(r"```(?:yaml|yml)\s*\n(.*?)```", re.DOTALL | re.IGNORECASE)
-    for match in pattern.finditer(text):
-        yaml_text = match.group(1).strip()
-        try:
-            data = yaml.safe_load(yaml_text)
-            if isinstance(data, dict) and "rules" in data:
-                for rule in data["rules"]:
-                    if isinstance(rule, dict):
-                        rules.append(rule)
-            elif isinstance(data, dict) and "id" in data:
-                # LLM sometimes outputs the rule dict directly without the top-level 'rules:' key
-                rules.append(data)
-        except yaml.YAMLError as e:
-            print(f"    WARN: Could not parse YAML block: {e}")
-    return rules
-
-
 
 def _get_db():
     conn = sqlite3.connect(DB_FILE)
@@ -206,7 +102,6 @@ def _find_canonical_rule(new_rule: dict, existing_by_class: dict) -> dict | None
     for entry in existing_by_class[new_class]:
         existing = entry["rule"]
         existing_versions = set(existing.get("metadata", {}).get("drupal_versions", []))
-        # If versions overlap or either is empty, it's a match
         if not new_versions or not existing_versions or new_versions & existing_versions:
             return entry
     return None
@@ -224,12 +119,34 @@ def _validate_rule_structure(rule: dict) -> bool:
     return True
 
 
+def _extract_yaml_blocks(text: str) -> list:
+    """
+    Extract all ```yaml ... ``` fenced blocks from LLM output and parse as YAML.
+    Returns list of parsed rule dicts (entries from under the top-level 'rules:' key).
+    """
+    rules = []
+    pattern = re.compile(r"```(?:yaml|yml)\s*\n(.*?)```", re.DOTALL | re.IGNORECASE)
+    for match in pattern.finditer(text):
+        yaml_text = match.group(1).strip()
+        try:
+            data = yaml.safe_load(yaml_text)
+            if isinstance(data, dict) and "rules" in data:
+                for rule in data["rules"]:
+                    if isinstance(rule, dict):
+                        rules.append(rule)
+            elif isinstance(data, dict) and "id" in data:
+                # LLM sometimes outputs the rule dict without the top-level 'rules:' key
+                rules.append(data)
+        except yaml.YAMLError as e:
+            print(f"    WARN: Could not parse YAML block: {e}")
+    return rules
+
+
 def save_rule(rule: dict, sa_id: str, url: str, project_root: str = None, existing_by_class: dict = None):
     """Save a rule, merging SA URL into existing canonical rule if one exists."""
     if "metadata" not in rule:
         rule["metadata"] = {}
 
-    # Check if a canonical rule already exists
     if existing_by_class:
         match = _find_canonical_rule(rule, existing_by_class)
         if match:
@@ -242,7 +159,6 @@ def save_rule(rule: dict, sa_id: str, url: str, project_root: str = None, existi
                 existing_urls.append(url)
                 existing_rule["metadata"]["source_sa_urls"] = sorted(set(existing_urls))
                 existing_rule["metadata"].pop("source_sa_url", None)
-                # Write back the updated file
                 with open(existing_fp, "r") as f:
                     data = yaml.safe_load(f)
                 with open(existing_fp, "w") as f:
@@ -275,7 +191,18 @@ def save_rule(rule: dict, sa_id: str, url: str, project_root: str = None, existi
     return filepath
 
 
+# ============================================================================
+# Pipeline stages
+# ============================================================================
+
 def generate_rules(project_root=None):
+    """
+    Stage: --generate
+
+    Reads all SAs with extracted diffs from pipeline.db and writes
+    semgrep_prompt.md. That file is the input for any LLM of your choice.
+    After getting the LLM response, run --apply-rules to save the rules.
+    """
     if project_root:
         os.chdir(project_root)
 
@@ -283,10 +210,10 @@ def generate_rules(project_root=None):
     rows = conn.execute(
         "SELECT * FROM advisories WHERE diff_status = 'extracted'"
     ).fetchall()
+    conn.close()
 
     if not rows:
         print("No advisories with extracted diffs. Run --extract-diffs first.")
-        conn.close()
         return
 
     to_process = []
@@ -297,89 +224,40 @@ def generate_rules(project_root=None):
             to_process.append((dict(row), diff_path))
 
     if not to_process:
-        print("No diffs found. Run --extract-diffs first.")
-        conn.close()
+        print("No diffs found on disk. Run --extract-diffs first.")
         return
 
-    # Load existing canonical rules for merge detection
-    rules_dir = os.path.join(project_root or ".", RULES_DIR)
-    existing_by_class = _load_existing_rules(rules_dir)
-    total_existing = sum(len(v) for v in existing_by_class.values())
-    print(f"Loaded {total_existing} existing canonical rules across {len(existing_by_class)} vulnerability classes.")
+    # Load system prompt preamble from semgrep_prompt.md if it pre-exists
+    # (the file itself is what we're about to write, so load context from README)
+    readme_path = os.path.join(project_root or ".", "semgrep_prompt.md")
+    preamble_note = ""
+    if os.path.exists(readme_path):
+        # Only pull the instruction header, not previous diff content
+        with open(readme_path, "r") as f:
+            content = f.read()
+        # Keep only lines before the first '---' separator (instructions block)
+        header_end = content.find("\n---\n")
+        if header_end > 0:
+            preamble_note = content[:header_end].strip() + "\n\n"
 
     prompt_path = os.path.join(project_root or ".", PROMPT_FILE)
     with open(prompt_path, "w") as f:
-        f.write("# Drupal SA Diffs — Ready for Rule Generation\n\n")
-        f.write("The assistant reads each diff below, analyzes the vulnerability pattern,\n")
-        f.write("and generates Semgrep YAML rules directly.\n\n")
-        f.write("**IMPORTANT**: Rules must use GENERIC names (not SA-specific). ")
-        f.write("Multiple SAs revealing the same vulnerability pattern should map to one canonical rule.\n")
-        f.write("Use `source_sa_urls` (list) in metadata, not `source_sa_url`.\n\n")
-
-    print(f"Writing {len(to_process)} diff prompts to {PROMPT_FILE}...")
-
-def generate_rules(project_root=None):
-    if project_root:
-        os.chdir(project_root)
-
-    conn = _get_db()
-    rows = conn.execute(
-        "SELECT * FROM advisories WHERE diff_status = 'extracted'"
-    ).fetchall()
-
-    if not rows:
-        print("No advisories with extracted diffs. Run --extract-diffs first.")
-        conn.close()
-        return
-
-    to_process = []
-    for row in rows:
-        sa_id = row["sa_id"]
-        diff_path = os.path.join(DIFFS_DIR, f"{sa_id}.diff")
-        if os.path.exists(diff_path):
-            to_process.append((dict(row), diff_path))
-
-    if not to_process:
-        print("No diffs found. Run --extract-diffs first.")
-        conn.close()
-        return
-
-    # Load existing canonical rules for merge detection
-    rules_dir = os.path.join(project_root or ".", RULES_DIR)
-    existing_by_class = _load_existing_rules(rules_dir)
-    total_existing = sum(len(v) for v in existing_by_class.values())
-    print(f"Loaded {total_existing} existing canonical rules across {len(existing_by_class)} vulnerability classes.")
-
-    # Load system prompt
-    system_prompt = _load_system_prompt(project_root or ".")
-
-    # Check if LLM API is available
-    has_api = bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("OPENAI_API_KEY"))
-    api_name = "Claude" if os.environ.get("ANTHROPIC_API_KEY") else ("GPT-4o" if os.environ.get("OPENAI_API_KEY") else None)
-
-    if has_api:
-        print(f"LLM API available ({api_name}) — generating rules automatically for {len(to_process)} diffs...")
-    else:
-        print(f"No LLM API key found — falling back to manual prompt mode.")
-        print("Set ANTHROPIC_API_KEY or OPENAI_API_KEY to enable automatic generation.\n")
-
-    # Always write the prompt file for auditability
-    prompt_path = os.path.join(project_root or ".", PROMPT_FILE)
-    with open(prompt_path, "w") as f:
-        f.write("# Drupal SA Diffs — Semgrep Rule Generation\n\n")
-        if has_api:
-            f.write(f"Generated automatically via {api_name} API.\n")
-            f.write("This file is an audit log of what was submitted to the LLM.\n\n")
+        if preamble_note:
+            f.write(preamble_note + "\n")
         else:
-            f.write("The assistant reads each diff below, analyzes the vulnerability pattern,\n")
-            f.write("and generates Semgrep YAML rules directly.\n\n")
-            f.write("**IMPORTANT**: Rules must use GENERIC names (not SA-specific). ")
-            f.write("Multiple SAs revealing the same vulnerability pattern should map to one canonical rule.\n")
-            f.write("Use `source_sa_urls` (list) in metadata, not `source_sa_url`.\n\n")
+            f.write("# Drupal Security Advisories — Semgrep Rule Generation\n\n")
+            f.write("You are an expert Drupal PHP security analyst and Semgrep rule author.\n")
+            f.write("For each advisory diff below, generate one or more Semgrep YAML rules.\n\n")
+            f.write("Rules must:\n")
+            f.write("- Use GENERIC names (not SA-specific) — multiple SAs of the same class → one rule\n")
+            f.write("- Use `source_sa_urls` list in metadata (not `source_sa_url`)\n")
+            f.write("- Set `dup_class` in metadata to a short kebab-case vulnerability class identifier\n")
+            f.write("- Output each rule inside a ```yaml ... ``` fenced block\n\n")
+            f.write("See semgrep_prompt.md for the full style guide and pattern library.\n\n")
 
-    generated = 0
-    merged = 0
-    errors = 0
+        f.write(f"<!-- {len(to_process)} advisories follow -->\n\n")
+
+    print(f"Writing {len(to_process)} SA diffs to {PROMPT_FILE}...")
 
     for sa, diff_path in to_process:
         sa_id = sa["sa_id"]
@@ -394,88 +272,92 @@ def generate_rules(project_root=None):
         if not diff_text.strip():
             continue
 
-        diff_truncated = diff_text[:MAX_DIFF_CHARS]
+        diff_out = diff_text[:MAX_DIFF_CHARS]
         if len(diff_text) > MAX_DIFF_CHARS:
-            diff_truncated += f"\n\n[Diff truncated at {MAX_DIFF_CHARS} chars — {len(diff_text)} total]"
+            diff_out += f"\n\n[Diff truncated at {MAX_DIFF_CHARS} chars — {len(diff_text)} total]"
 
         print(f"  [{sa_id}] {project} — {vuln_type}")
 
-        # Write to prompt file (audit log)
         with open(prompt_path, "a") as f:
             f.write(f"---\n\n## {sa_id}: {project}\n")
-            f.write(f"- Severity: {severity}\n- Type: {vuln_type}\n- URL: {url}\n\n")
-            f.write(f"```diff\n{diff_truncated}\n```\n\n")
+            f.write(f"- **Severity**: {severity}\n")
+            f.write(f"- **Type**: {vuln_type}\n")
+            f.write(f"- **URL**: {url}\n\n")
+            f.write(f"```diff\n{diff_out}\n```\n\n")
 
-        if not has_api:
+    print(f"\nPrompt written to: {PROMPT_FILE}")
+    print(f"Next steps:")
+    print(f"  1. Feed {PROMPT_FILE} to your preferred LLM (Claude, GPT-4o, Gemini, Llama, ...)")
+    print(f"  2. Save the LLM response to a file, e.g. llm_output.md")
+    print(f"  3. Run: python3 semgrep_pipeline.py --apply-rules llm_output.md")
+
+
+def apply_rules(output_file: str, project_root=None):
+    """
+    Stage: --apply-rules <file>
+
+    Reads a file containing LLM output (any format — markdown, plain text),
+    extracts all ```yaml ... ``` fenced blocks, validates their structure,
+    and saves them as Semgrep rule files. Merges SA URLs into existing
+    canonical rules when dup_class matches.
+    """
+    if project_root:
+        os.chdir(project_root)
+
+    if not os.path.exists(output_file):
+        print(f"File not found: {output_file}")
+        return
+
+    with open(output_file, "r") as f:
+        text = f.read()
+
+    rules = _extract_yaml_blocks(text)
+    if not rules:
+        print(f"No ```yaml blocks found in {output_file}.")
+        print("Make sure your LLM wraps each rule in a ```yaml ... ``` fenced block.")
+        return
+
+    print(f"Found {len(rules)} rule(s) in {output_file}")
+
+    rules_dir = os.path.join(project_root or ".", RULES_DIR)
+    existing_by_class = _load_existing_rules(rules_dir)
+    total_existing = sum(len(v) for v in existing_by_class.values())
+    print(f"Loaded {total_existing} existing canonical rules for merge detection.")
+
+    saved_count = 0
+    merged_count = 0
+    skipped_count = 0
+
+    for rule in rules:
+        if not _validate_rule_structure(rule):
+            print(f"  SKIP: invalid structure — {rule.get('id', '(no id)')}")
+            skipped_count += 1
             continue
 
-        # Build per-diff user prompt
-        user_prompt = textwrap.dedent(f"""
-            Analyze this Drupal security advisory patch and generate Semgrep rule(s).
+        # Extract SA URL from rule metadata if present (for merge tracking)
+        urls = rule.get("metadata", {}).get("source_sa_urls", [])
+        if isinstance(urls, str):
+            urls = [urls]
+        url = urls[0] if urls else ""
 
-            Advisory: {sa_id}
-            Project: {project}
-            Vulnerability type: {vuln_type}
-            Severity: {severity}
-            SA URL: {url}
+        result = save_rule(rule, sa_id="llm", url=url,
+                           project_root=project_root,
+                           existing_by_class=existing_by_class)
+        if result:
+            # Check if it was a merge (file already existed)
+            if any(r["filepath"] == result for v in existing_by_class.values() for r in v):
+                merged_count += 1
+            else:
+                saved_count += 1
+                dup_class = rule.get("metadata", {}).get("dup_class", "")
+                if dup_class:
+                    if dup_class not in existing_by_class:
+                        existing_by_class[dup_class] = []
+                    existing_by_class[dup_class].append({"rule": rule, "filepath": result})
 
-            ```diff
-            {diff_truncated}
-            ```
-
-            Output ONLY valid Semgrep YAML inside a ```yaml ... ``` fenced block.
-            Do not include any explanation outside the YAML block.
-        """).strip()
-
-        try:
-            response = _call_llm(system_prompt, user_prompt)
-            rules = _extract_yaml_blocks(response)
-            if not rules:
-                print(f"    WARN: No YAML blocks found in LLM response for {sa_id}")
-                errors += 1
-                continue
-
-            for rule in rules:
-                if not _validate_rule_structure(rule):
-                    print(f"    WARN: Invalid rule structure for {sa_id} — skipping")
-                    errors += 1
-                    continue
-
-                saved = save_rule(rule, sa_id, url,
-                                  project_root=project_root,
-                                  existing_by_class=existing_by_class)
-                if saved:
-                    # Track merged vs new
-                    if any(r["filepath"] == saved for v in existing_by_class.values() for r in v):
-                        merged += 1
-                    else:
-                        generated += 1
-                        # Add newly generated rule to index so subsequent diffs can merge into it
-                        dup_class = rule.get("metadata", {}).get("dup_class", "")
-                        if dup_class:
-                            if dup_class not in existing_by_class:
-                                existing_by_class[dup_class] = []
-                            existing_by_class[dup_class].append({"rule": rule, "filepath": saved})
-
-            # Mark as rules_generated in DB
-            conn.execute(
-                "UPDATE advisories SET rules_generated = 1, rule_gen_status = 'generated' WHERE sa_id = ?",
-                (sa_id,)
-            )
-            conn.commit()
-
-        except Exception as e:
-            print(f"    ERROR processing {sa_id}: {e}")
-            errors += 1
-            continue
-
-    conn.close()
-
-    if has_api:
-        print(f"\nGeneration complete:")
-        print(f"  New rules created: {generated}")
-        print(f"  Existing rules merged: {merged}")
-        print(f"  Errors: {errors}")
-    else:
-        print(f"\nPrompts written to {PROMPT_FILE}")
-        print("Set ANTHROPIC_API_KEY or OPENAI_API_KEY and re-run --generate for automatic mode.")
+    print(f"\nApply complete:")
+    print(f"  New rules saved:      {saved_count}")
+    print(f"  Existing rules merged: {merged_count}")
+    print(f"  Skipped (invalid):    {skipped_count}")
+    if saved_count + merged_count > 0:
+        print(f"\nRun --sync-sources then --validate to check and sync the new rules.")
