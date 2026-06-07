@@ -24,3 +24,6 @@ rules:
     - pattern: uniqid()
     - pattern: rand()
     - pattern: mt_rand()
+  fix-regex:
+    regex: 'uniqid\(\)|rand\(\)|mt_rand\(\)'
+    replacement: 'bin2hex(random_bytes(32))'

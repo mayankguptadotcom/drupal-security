@@ -99,12 +99,13 @@ Full automation:
     group.add_argument("--deduplicate", action="store_true", help="Deduplicate rules against existing ruleset")
     group.add_argument("--publish", action="store_true", help="Git commit + tag + push rules/")
     group.add_argument("--full-pipeline", action="store_true", help="Run all stages: scrape → extract-diffs → generate → validate → benchmark → deduplicate → publish")
-    group.add_argument("--seed", action="store_true", help="Translate existing 23 rules + OWASP to Semgrep YAML")
+    group.add_argument("--seed", action="store_true", help="Translate existing rules + OWASP to Semgrep YAML")
+    group.add_argument("--sync-sources", action="store_true", help="Sync taint-mode rule sources/sanitizers from patterns_library.py")
     group.add_argument("--compile-skill", action="store_true", help="Build semgrep-skill/SKILL.md from template")
     group.add_argument("--status", action="store_true", help="Show pipeline progress across all SAs")
     group.add_argument("--benchmark", action="store_true", help="Run rules against test-corpus/, measure TP/FP/FN + timing")
 
-    parser.add_argument("--dry-run", action="store_true", help="Publish: dry run without pushing")
+    parser.add_argument("--dry-run", action="store_true", help="Publish: dry run without pushing; sync-sources: show changes only")
     parser.add_argument("--max-pages", type=int, default=5, help="Max API pages to fetch for --scrape (default: 5 = ~500 issues)")
 
     args = parser.parse_args()
@@ -125,7 +126,17 @@ Full automation:
         extract_diffs(project_root=project_root)
     elif args.generate:
         from llm_rule_generator import generate_rules
+        from generate_manifests import generate_manifests
         generate_rules(project_root=project_root)
+        print("\nRegenerating version manifests...")
+        generate_manifests(project_root=project_root)
+    elif args.sync_sources:
+        from sync_rule_sources import sync_rule_sources
+        from generate_manifests import generate_manifests
+        sync_rule_sources(project_root=project_root, dry_run=args.dry_run)
+        if not args.dry_run:
+            print("\nRegenerating version manifests...")
+            generate_manifests(project_root=project_root)
     elif args.validate:
         from rule_validator import validate_rules
         validate_rules(project_root=project_root)
@@ -133,7 +144,10 @@ Full automation:
         from semgrep_dedup import deduplicate_rules
         deduplicate_rules(project_root=project_root)
     elif args.publish:
+        from generate_manifests import generate_manifests
         from registry_publisher import publish_rules
+        print("Regenerating version manifests before publish...")
+        generate_manifests(project_root=project_root)
         publish_rules(project_root=project_root, dry_run=args.dry_run)
     elif args.full_pipeline:
         print("=" * 60)
@@ -142,30 +156,39 @@ Full automation:
         from scrape_advisories import scrape_advisories
         from git_diff_extractor import extract_diffs
         from llm_rule_generator import generate_rules
+        from sync_rule_sources import sync_rule_sources
+        from generate_manifests import generate_manifests
         from rule_validator import validate_rules
         from benchmark import benchmark_rules
         from semgrep_dedup import deduplicate_rules
         from registry_publisher import publish_rules
-        print("\n[Stage 1/7] Scraping SA advisories...")
+        print("\n[Stage 1/9] Scraping SA advisories...")
         scrape_advisories(project_root=project_root)
-        print("\n[Stage 2/7] Extracting git diffs...")
+        print("\n[Stage 2/9] Extracting git diffs...")
         extract_diffs(project_root=project_root)
-        print("\n[Stage 3/7] Generating Semgrep rules via LLM...")
+        print("\n[Stage 3/9] Generating Semgrep rules via LLM...")
         generate_rules(project_root=project_root)
-        print("\n[Stage 4/7] Validating rules (schema)...")
+        print("\n[Stage 4/9] Syncing rule sources from patterns_library...")
+        sync_rule_sources(project_root=project_root)
+        print("\n[Stage 5/9] Regenerating version manifests...")
+        generate_manifests(project_root=project_root)
+        print("\n[Stage 6/9] Validating rules (schema + TP/FP)...")
         validate_rules(project_root=project_root)
-        print("\n[Stage 5/7] Benchmarking against test corpus...")
+        print("\n[Stage 7/9] Benchmarking against test corpus...")
         benchmark_rules(project_root=project_root)
-        print("\n[Stage 6/7] Deduplicating rules...")
+        print("\n[Stage 8/9] Deduplicating rules...")
         deduplicate_rules(project_root=project_root)
-        print("\n[Stage 7/7] Publishing rules...")
+        print("\n[Stage 9/9] Publishing rules...")
         publish_rules(project_root=project_root, dry_run=args.dry_run)
         print("\n" + "=" * 60)
         print("  Full pipeline complete!")
         print("=" * 60)
     elif args.seed:
         from rule_seeder import seed_all_rules
+        from generate_manifests import generate_manifests
         seed_all_rules(project_root=project_root)
+        print("\nRegenerating version manifests...")
+        generate_manifests(project_root=project_root)
     elif args.benchmark:
         from benchmark import benchmark_rules
         benchmark_rules(project_root=project_root)

@@ -20,4 +20,5 @@ rules:
   patterns:
   - pattern: $DOC->loadXML($DATA)
   - pattern-not: $DOC->loadXML($DATA, LIBXML_NONET)
+  fix: $DOC->loadXML($DATA, LIBXML_NONET)
   severity: ERROR

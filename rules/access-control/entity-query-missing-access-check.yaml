@@ -20,4 +20,5 @@ rules:
   patterns:
   - pattern: $STORAGE->getQuery()
   - pattern-not: $STORAGE->getQuery()->...->accessCheck(...)
+  fix: $STORAGE->getQuery()->accessCheck(TRUE)
   severity: ERROR

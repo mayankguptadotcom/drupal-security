@@ -1,9 +1,173 @@
 {
   "metadata": {
-    "description": "Test corpus for Drupal Security Semgrep rules. Each entry maps a known-vulnerable module to expected rule findings. Code is shallow-cloned on demand during benchmark runs.",
-    "version": 1,
-    "last_updated": "2026-06-06"
+    "description": "Test corpus for Drupal Security Semgrep rules. Each entry maps a known-vulnerable module to expected rule findings AND expected-no-findings on the fixed version. Code is shallow-cloned on demand during benchmark and TP/FP validation runs.",
+    "version": 2,
+    "last_updated": "2026-06-07",
+    "schema": {
+      "repo_url": "Canonical git clone URL (used for --depth 1 clone in validate --tp-fp)",
+      "vulnerable_tag": "Git tag/branch of the version that contains the vulnerability",
+      "fixed_tag": "Git tag/branch of the first version where the vulnerability is patched",
+      "semgrep_rules": "Rule IDs expected to fire on vulnerable_tag",
+      "expected_no_findings": "Rule IDs that MUST NOT fire on fixed_tag (FP check)"
+    }
   },
+  "entries": [
+    {
+      "sa_id": "SA-CONTRIB-2024-037",
+      "project": "token",
+      "project_machine_name": "token",
+      "repo_url": "https://git.drupalcode.org/project/token.git",
+      "vulnerable_tag": "8.x-1.10",
+      "fixed_tag": "8.x-1.11",
+      "cve": [],
+      "vuln_type": "Cross Site Scripting",
+      "severity": "Moderately Critical",
+      "sa_url": "https://www.drupal.org/sa-contrib-2024-037",
+      "semgrep_rules": [
+        "drupal.xss.twig-raw-filter"
+      ],
+      "expected_no_findings": [
+        "drupal.xss.twig-raw-filter"
+      ],
+      "notes": "Token replacement rendering with |raw filter bypasses Twig auto-escaping. Fixed by escaping before passing to Twig."
+    },
+    {
+      "sa_id": "SA-CONTRIB-2025-001",
+      "project": "email_tfa",
+      "project_machine_name": "email_tfa",
+      "repo_url": "https://git.drupalcode.org/project/email_tfa.git",
+      "vulnerable_tag": "2.0.0",
+      "fixed_tag": "2.0.3",
+      "cve": [],
+      "vuln_type": "Access bypass",
+      "severity": "Moderately Critical",
+      "sa_url": "https://www.drupal.org/sa-contrib-2025-001",
+      "semgrep_rules": [
+        "drupal.access-control.route-access-requirements-missing"
+      ],
+      "expected_no_findings": [
+        "drupal.access-control.route-access-requirements-missing"
+      ],
+      "notes": "Email TFA authentication bypass via missing route access requirements. Fixed by adding _custom_access to routes."
+    },
+    {
+      "sa_id": "SA-CONTRIB-2019-100",
+      "project": "webform",
+      "project_machine_name": "webform",
+      "repo_url": "https://git.drupalcode.org/project/webform.git",
+      "vulnerable_tag": "8.x-5.6",
+      "fixed_tag": "8.x-5.8",
+      "cve": ["CVE-2019-14676"],
+      "vuln_type": "Cross Site Scripting",
+      "severity": "Moderately Critical",
+      "sa_url": "https://www.drupal.org/sa-contrib-2019-100",
+      "semgrep_rules": [
+        "drupal.xss.form-options-xss",
+        "drupal.xss.render-array-markup"
+      ],
+      "expected_no_findings": [
+        "drupal.xss.form-options-xss",
+        "drupal.xss.render-array-markup"
+      ],
+      "notes": "Webform XSS in form options and render arrays. Fixed by wrapping values in Markup::create(Xss::filterAdmin(...))."
+    },
+    {
+      "sa_id": "SA-CONTRIB-2018-078",
+      "project": "entity_print",
+      "project_machine_name": "entity_print",
+      "repo_url": "https://git.drupalcode.org/project/entity_print.git",
+      "vulnerable_tag": "8.x-1.4",
+      "fixed_tag": "8.x-1.5",
+      "cve": ["CVE-2018-7602"],
+      "vuln_type": "Server-Side Request Forgery",
+      "severity": "Moderately Critical",
+      "sa_url": "https://www.drupal.org/sa-contrib-2018-078",
+      "semgrep_rules": [
+        "drupal.ssrf.file-get-contents-instead-of-guzzle"
+      ],
+      "expected_no_findings": [
+        "drupal.ssrf.file-get-contents-instead-of-guzzle"
+      ],
+      "notes": "Entity Print SSRF via file_get_contents() on user-controlled URLs. Fixed by using Guzzle with SSL verify."
+    },
+    {
+      "sa_id": "SA-CONTRIB-2022-019",
+      "project": "views_bulk_operations",
+      "project_machine_name": "views_bulk_operations",
+      "repo_url": "https://git.drupalcode.org/project/views_bulk_operations.git",
+      "vulnerable_tag": "8.x-3.13",
+      "fixed_tag": "4.1.5",
+      "cve": ["CVE-2022-25277"],
+      "vuln_type": "Access bypass",
+      "severity": "Moderately Critical",
+      "sa_url": "https://www.drupal.org/sa-contrib-2022-019",
+      "semgrep_rules": [
+        "drupal.access-control.route-access-requirements-missing",
+        "drupal.access-control.role-check-instead-of-permission"
+      ],
+      "expected_no_findings": [
+        "drupal.access-control.route-access-requirements-missing"
+      ],
+      "notes": "VBO access bypass via routes without proper access checks. Fixed by adding permission checks. Note: role-check rule may still fire in fixed version (different code paths) — excluded from FP check."
+    },
+    {
+      "sa_id": "SA-CONTRIB-2023-061",
+      "project": "views_aggregator_plus",
+      "project_machine_name": "views_aggregator_plus",
+      "repo_url": "https://git.drupalcode.org/project/views_aggregator_plus.git",
+      "vulnerable_tag": "1.0.2",
+      "fixed_tag": "1.0.3",
+      "cve": [],
+      "vuln_type": "SQL Injection",
+      "severity": "Critical",
+      "sa_url": "https://www.drupal.org/sa-contrib-2023-061",
+      "semgrep_rules": [
+        "drupal.injection.dbtng-sql-injection-concatenation"
+      ],
+      "expected_no_findings": [
+        "drupal.injection.dbtng-sql-injection-concatenation"
+      ],
+      "notes": "SQL injection via string concatenation in Views query conditions. Fixed by using parameterized queries."
+    },
+    {
+      "sa_id": "SA-CONTRIB-2024-009",
+      "project": "file_entity",
+      "project_machine_name": "file_entity",
+      "repo_url": "https://git.drupalcode.org/project/file_entity.git",
+      "vulnerable_tag": "8.x-2.0-beta7",
+      "fixed_tag": "8.x-2.0-beta8",
+      "cve": [],
+      "vuln_type": "Access bypass",
+      "severity": "Moderately Critical",
+      "sa_url": "https://www.drupal.org/sa-contrib-2024-009",
+      "semgrep_rules": [
+        "drupal.access-control.entity-access-missing-check"
+      ],
+      "expected_no_findings": [
+        "drupal.access-control.entity-access-missing-check"
+      ],
+      "notes": "File entity access bypass — entity loaded from request without checkAccess(). Fixed by adding checkAccess('view')."
+    },
+    {
+      "sa_id": "SA-CONTRIB-2024-030",
+      "project": "metatag",
+      "project_machine_name": "metatag",
+      "repo_url": "https://git.drupalcode.org/project/metatag.git",
+      "vulnerable_tag": "2.0.0",
+      "fixed_tag": "2.0.1",
+      "cve": [],
+      "vuln_type": "Cross Site Scripting",
+      "severity": "Moderately Critical",
+      "sa_url": "https://www.drupal.org/sa-contrib-2024-030",
+      "semgrep_rules": [
+        "drupal.xss.render-array-markup"
+      ],
+      "expected_no_findings": [
+        "drupal.xss.render-array-markup"
+      ],
+      "notes": "Metatag XSS in render array via unescaped #markup. Fixed by using Xss::filter() before placing in #markup."
+    }
+  ],
   "corpus": [
     {
       "sa_id": "SA-CONTRIB-2024-037",
