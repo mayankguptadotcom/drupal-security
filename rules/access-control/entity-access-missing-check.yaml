@@ -20,17 +20,24 @@ rules:
     - https://www.drupal.org/sa-contrib-2026-037
     - https://www.drupal.org/sa-contrib-2026-039
   mode: taint
-  pattern-sanitizers:
-  - pattern: $ENTITY->access(...)
-  pattern-sinks:
-  - pattern-either:
-    - pattern: '[''#markup'' => $DATA]
-
-        '
-    - pattern: $DATA->value
-    - pattern: $DATA->getValue()
   pattern-sources:
   - pattern-either:
-    - pattern: $STORAGE->load(...)
-    - pattern: $STORAGE->loadMultiple(...)
+    - pattern: $REQUEST->query->get(...)
+    - pattern: $REQUEST->request->get(...)
+    - pattern: $REQUEST->query->all()
+    - pattern: $REQUEST->request->all()
+    - pattern: $STACK->getCurrentRequest()->query->get(...)
+    - pattern: $STACK->getCurrentRequest()->request->get(...)
+    - pattern: $MATCH->getParameter(...)
+    - pattern: $ROUTE_MATCH->getParameter(...)
+    - pattern: $ROUTE_MATCH->getRawParameter(...)
+  pattern-sinks:
+  - pattern-either:
+    - pattern: \Drupal\$MOD\Entity\$TYPE::load($SINK)
+    - pattern: $STORAGE->load($SINK)
+    - pattern: $STORAGE->loadMultiple($SINK)
+  pattern-sanitizers:
+  - pattern: (int) $SINK
+  - pattern: intval(...)
+  - pattern: \Drupal\Component\Utility\Html::escape(...)
   severity: ERROR

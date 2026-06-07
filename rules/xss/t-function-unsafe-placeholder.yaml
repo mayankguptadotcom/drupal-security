@@ -1,0 +1,49 @@
+rules:
+- id: drupal.xss.t-function-unsafe-placeholder
+  message: >-
+    The '!' placeholder in Drupal's t() function is NOT escaped — it is inserted
+    verbatim as raw HTML. Using '!' with user-controlled values is XSS. Use '@var'
+    (HTML-encoded) or '%var' (encoded and styled) instead. The '!' prefix is only
+    safe for values that are already sanitized Markup objects.
+  severity: ERROR
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D7
+    - D8
+    - D9
+    - D10
+    - D11
+    dup_class: xss-t-placeholder
+    confidence: HIGH
+    cwe: CWE-79
+    owasp: A03:2025 - Injection
+    references:
+    - https://api.drupal.org/api/drupal/includes!bootstrap.inc/function/t/7.x
+    - https://www.drupal.org/docs/develop/drupal-apis/localization-api/t-function
+  mode: taint
+  pattern-sources:
+  - pattern-either:
+    - pattern: $REQUEST->query->get(...)
+    - pattern: $REQUEST->request->get(...)
+    - pattern: $REQUEST->getContent()
+    - pattern: $FORM_STATE->getValue(...)
+    - pattern: $FORM_STATE->getValues()
+    - pattern: $STACK->getCurrentRequest()->query->get(...)
+    - pattern: $CONFIG->get(...)
+    - pattern: $ENTITY->get($FIELD)->value
+    - pattern: $ENTITY->label()
+    - pattern: $MATCH->getParameter(...)
+  pattern-sinks:
+  - pattern-either:
+    # t('Hello !name', ['!name' => $tainted])
+    - pattern: t($STR, [..., '!$KEY' => $SINK, ...])
+    - pattern: $THIS->t($STR, [..., '!$KEY' => $SINK, ...])
+    - pattern: new TranslatableMarkup($STR, [..., '!$KEY' => $SINK, ...])
+  pattern-sanitizers:
+  - pattern: Html::escape(...)
+  - pattern: Xss::filter(...)
+  - pattern: check_plain(...)
+  - pattern: Markup::create(...)

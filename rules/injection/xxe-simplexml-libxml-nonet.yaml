@@ -1,7 +1,10 @@
 rules:
 - id: drupal.injection.xxe-simplexml-libxml-nonet
-  message: simplexml_load_string() called without LIBXML_NONET flag allows XXE injection.
-    Add LIBXML_NONET as the third argument.
+  message: >-
+    simplexml_load_string() or simplexml_load_file() called without LIBXML_NONET flag
+    allows XXE injection (external entity loading over the network). Pass LIBXML_NONET
+    as the third argument and LIBXML_NOENT | LIBXML_DTDLOAD | LIBXML_DTDATTR should
+    also be omitted unless explicitly needed.
   severity: ERROR
   languages:
   - php
@@ -16,11 +19,21 @@ rules:
     dup_class: ssrf-xxe
     confidence: HIGH
     cwe: CWE-611
-    owasp: A05:2025 - Injection
+    owasp: A05:2025 - Security Misconfiguration
     source_url: https://www.drupal.org/project/projectapplications/issues/3572085
   patterns:
   - pattern-either:
-    - pattern: simplexml_load_string($STR)
-    - pattern: simplexml_load_string($STR, 'SimpleXMLElement')
-    - pattern: simplexml_load_string($STR, $CLASS)
-  - pattern-not: simplexml_load_string($STR, ..., LIBXML_NONET)
+    # simplexml_load_string variants without LIBXML_NONET
+    - patterns:
+      - pattern-either:
+        - pattern: simplexml_load_string($STR)
+        - pattern: simplexml_load_string($STR, 'SimpleXMLElement')
+        - pattern: simplexml_load_string($STR, $CLASS)
+      - pattern-not: simplexml_load_string($STR, ..., LIBXML_NONET)
+    # simplexml_load_file without LIBXML_NONET
+    - patterns:
+      - pattern-either:
+        - pattern: simplexml_load_file($FILE)
+        - pattern: simplexml_load_file($FILE, 'SimpleXMLElement')
+        - pattern: simplexml_load_file($FILE, $CLASS)
+      - pattern-not: simplexml_load_file($FILE, ..., LIBXML_NONET)

@@ -1,7 +1,8 @@
 rules:
 - id: drupal.access-control.db-select-without-node-access-tag
-  message: Node query without 'node_access' tag bypasses grants. Add ->addTag('node_access').
-    (Drupal 7 only.)
+  message: >-
+    Node query without 'node_access' tag bypasses content access grants.
+    Add ->addTag('node_access') so hook_node_grants() is respected.
   severity: ERROR
   languages:
   - php
@@ -9,11 +10,29 @@ rules:
     category: security
     drupal_versions:
     - D7
+    - D8
+    - D9
+    - D10
+    - D11
     dup_class: access-entity-query
     confidence: HIGH
     cwe: CWE-862
     owasp: A01:2025 - Broken Access Control
     source_url: https://www.drupal.org/project/projectapplications/issues/1342750
   patterns:
-  - pattern: db_select('node', $ALIAS)->fields($ALIAS, [$FIELDS])->execute()
-  - pattern-not: db_select('node', $ALIAS)->fields($ALIAS, [$FIELDS])->addTag('node_access')->execute()
+  - pattern-either:
+    # Drupal 7 procedural style
+    - patterns:
+      - pattern: db_select('node', $ALIAS)-> ... ->execute()
+      - pattern-not: db_select('node', $ALIAS)-> ... ->addTag('node_access')-> ... ->execute()
+    # Drupal 8+ OOP style
+    - patterns:
+      - pattern: $DB->select('node', $ALIAS)-> ... ->execute()
+      - pattern-not: $DB->select('node', $ALIAS)-> ... ->addTag('node_access')-> ... ->execute()
+    - patterns:
+      - pattern: \Drupal::database()->select('node', $ALIAS)-> ... ->execute()
+      - pattern-not: \Drupal::database()->select('node', $ALIAS)-> ... ->addTag('node_access')-> ... ->execute()
+    # node_field_data table also needs the tag
+    - patterns:
+      - pattern: $DB->select('node_field_data', $ALIAS)-> ... ->execute()
+      - pattern-not: $DB->select('node_field_data', $ALIAS)-> ... ->addTag('node_access')-> ... ->execute()

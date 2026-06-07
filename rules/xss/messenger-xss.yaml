@@ -1,0 +1,57 @@
+rules:
+- id: drupal.xss.messenger-unsanitized
+  message: >-
+    Unsanitized user input passed to \Drupal::messenger()->addMessage() or the legacy
+    drupal_set_message() renders as raw HTML in the page. Apply Html::escape() for
+    plain text, or Xss::filter() if limited HTML is needed.
+  severity: ERROR
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D7
+    - D8
+    - D9
+    - D10
+    - D11
+    dup_class: xss-messenger
+    confidence: HIGH
+    cwe: CWE-79
+    owasp: A03:2025 - Injection
+  mode: taint
+  pattern-sources:
+  - pattern-either:
+    - pattern: $REQUEST->query->get(...)
+    - pattern: $REQUEST->request->get(...)
+    - pattern: $REQUEST->getContent()
+    - pattern: $REQUEST->cookies->get(...)
+    - pattern: $FORM_STATE->getValue(...)
+    - pattern: $FORM_STATE->getValues()
+    - pattern: $STACK->getCurrentRequest()->query->get(...)
+    - pattern: $STACK->getCurrentRequest()->request->get(...)
+    - pattern: $CONFIG->get(...)
+    - pattern: \Drupal::config(...)->get(...)
+    - pattern: $ENTITY->get($FIELD)->value
+    - pattern: $ENTITY->label()
+    - pattern: $MATCH->getParameter(...)
+  pattern-sinks:
+  - pattern-either:
+    - pattern: \Drupal::messenger()->addMessage($SINK)
+    - pattern: \Drupal::messenger()->addMessage($SINK, ...)
+    - pattern: \Drupal::messenger()->addError($SINK)
+    - pattern: \Drupal::messenger()->addWarning($SINK)
+    - pattern: \Drupal::messenger()->addStatus($SINK)
+    - pattern: $MESSENGER->addMessage($SINK)
+    - pattern: $MESSENGER->addMessage($SINK, ...)
+    - pattern: drupal_set_message($SINK)
+    - pattern: drupal_set_message($SINK, ...)
+  pattern-sanitizers:
+  - pattern: Html::escape(...)
+  - pattern: \Drupal\Component\Utility\Html::escape(...)
+  - pattern: Xss::filter(...)
+  - pattern: Xss::filterAdmin(...)
+  - pattern: check_plain(...)
+  - pattern: t(...)
+  - pattern: $THIS->t(...)
+  - pattern: new TranslatableMarkup(...)

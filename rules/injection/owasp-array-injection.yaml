@@ -1,7 +1,9 @@
 rules:
 - id: drupal.injection.owasp-array-injection
-  message: Request input value used without explicit string cast. Attackers can pass
-    arrays to cause type errors. Cast to (string).
+  message: >-
+    Request input passed directly to a typed context without explicit (string) or (int) cast.
+    Attackers can send arrays to bypass comparisons, overflow buffers, or trigger
+    unexpected type coercions. Always cast: (string) $request->request->get('key').
   severity: WARNING
   languages:
   - php
@@ -15,7 +17,33 @@ rules:
     - D11
     dup_class: array-injection
     confidence: MEDIUM
-    cwe: CWE-502
-    owasp: A08:2025 - Data Integrity Failures
-  patterns:
-  - pattern: $REQUEST->request->get($KEY)
+    cwe: CWE-843
+    owasp: A03:2025 - Injection
+  mode: taint
+  pattern-sources:
+  - patterns:
+    - pattern-either:
+      - pattern: $REQUEST->query->get(...)
+      - pattern: $REQUEST->request->get(...)
+      - pattern: $REQUEST->query->all()
+      - pattern: $REQUEST->request->all()
+      - pattern: $STACK->getCurrentRequest()->query->get(...)
+      - pattern: $STACK->getCurrentRequest()->request->get(...)
+  pattern-sinks:
+  - patterns:
+    - pattern-either:
+      - pattern: strlen($SINK)
+      - pattern: substr($SINK, ...)
+      - pattern: explode($SEP, $SINK)
+      - pattern: implode($SEP, $SINK)
+      - pattern: preg_match($PAT, $SINK)
+      - pattern: preg_replace($PAT, $REPL, $SINK)
+      - pattern: strpos($SINK, ...)
+      - pattern: $QUERY->condition($COL, $SINK)
+      - pattern: $QUERY->where($STR, [..., $SINK, ...])
+  pattern-sanitizers:
+  - pattern: (string) $SINK
+  - pattern: (int) $SINK
+  - pattern: (bool) $SINK
+  - pattern: intval(...)
+  - pattern: strval(...)

@@ -1,7 +1,9 @@
 rules:
 - id: drupal.access-control.open-redirect
-  message: Redirect to user-supplied destination without UrlHelper::isExternal() check.
-    Validate destination is internal before redirecting.
+  message: >-
+    Redirect to user-supplied destination without validation allows phishing and
+    credential theft. Use Url::fromUserInput() which rejects external URLs, or
+    explicitly check UrlHelper::isExternal($dest) === FALSE before redirecting.
   severity: WARNING
   languages:
   - php
@@ -16,7 +18,26 @@ rules:
     confidence: HIGH
     cwe: CWE-601
     owasp: A01:2025 - Broken Access Control
-  patterns:
+  mode: taint
+  pattern-sources:
   - pattern-either:
-    - pattern: new RedirectResponse($REQUEST->query->get('destination'))
-  - pattern-not: UrlHelper::isExternal($DESTINATION)
+    - pattern: $REQUEST->query->get('destination')
+    - pattern: $REQUEST->query->get('redirect')
+    - pattern: $REQUEST->query->get('return')
+    - pattern: $REQUEST->query->get('url')
+    - pattern: $REQUEST->query->get('next')
+    - pattern: $REQUEST->request->get('destination')
+    - pattern: $REQUEST->request->get('redirect')
+    - pattern: $STACK->getCurrentRequest()->query->get('destination')
+  pattern-sinks:
+  - pattern-either:
+    - pattern: new RedirectResponse($SINK)
+    - pattern: new TrustedRedirectResponse($SINK)
+    - pattern: $RESPONSE->setTargetUrl($SINK)
+    - pattern: \Drupal\Core\Url::fromUri($SINK)
+    - pattern: Url::fromUri($SINK)
+  pattern-sanitizers:
+  - pattern: UrlHelper::isExternal(...)
+  - pattern: \Drupal\Component\Utility\UrlHelper::isExternal(...)
+  - pattern: \Drupal\Core\Url::fromUserInput(...)
+  - pattern: Url::fromUserInput(...)

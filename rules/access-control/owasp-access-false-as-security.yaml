@@ -1,8 +1,11 @@
 rules:
 - id: drupal.access-control.access-false-as-security
-  message: '''#access'' => FALSE only suppresses rendering, does NOT prevent data
-    exposure via REST/JSON:API. Check access before building the render subtree.'
-  severity: ERROR
+  message: >-
+    '#access' => FALSE only suppresses rendering; it does NOT prevent data exposure
+    via REST/JSON:API endpoints or direct field access. Never rely on it as the sole
+    access gate. Enforce access with $entity->access() or hook_entity_field_access()
+    before building or returning the render subtree.
+  severity: WARNING
   languages:
   - php
   metadata:
@@ -13,8 +16,10 @@ rules:
     - D10
     - D11
     dup_class: access-storage-scheme
-    confidence: HIGH
+    confidence: MEDIUM
     cwe: CWE-200
     owasp: A01:2025 - Broken Access Control
   patterns:
-  - pattern: '[..., ''#access'' => false, ...]'
+  - pattern: '[..., ''#access'' => FALSE, ...]'
+  - pattern-not-inside: |
+      if ($ENTITY->access(...)) { ... }

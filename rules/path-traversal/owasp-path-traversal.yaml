@@ -1,7 +1,9 @@
 rules:
 - id: drupal.path-traversal.unsanitized-path
-  message: User-supplied filename used without basename() + realpath() canonical check.
-    Allows directory traversal.
+  message: >-
+    User-supplied filename reaches a filesystem function without basename()/realpath()
+    canonicalization. Allows directory traversal (../../etc/passwd). Sanitize with
+    basename($input) and verify the resolved path starts with the expected base directory.
   severity: ERROR
   languages:
   - php
@@ -17,8 +19,39 @@ rules:
     confidence: HIGH
     cwe: CWE-22
     owasp: A01:2025 - Broken Access Control
-  patterns:
+  mode: taint
+  pattern-sources:
   - pattern-either:
-    - pattern: file_get_contents($BASE . '/' . $REQUEST->query->get($PARAM))
-    - pattern: fopen($BASE . '/' . $NAME, ...)
-  - pattern-not: basename($REQUEST->query->get($PARAM))
+    - pattern: $REQUEST->query->get(...)
+    - pattern: $REQUEST->request->get(...)
+    - pattern: $FORM_STATE->getValue(...)
+    - pattern: $STACK->getCurrentRequest()->query->get(...)
+    - pattern: $MATCH->getParameter(...)
+    - pattern: $REQUEST->cookies->get(...)
+  pattern-sinks:
+  - pattern-either:
+    - pattern: file_get_contents($SINK)
+    - pattern: file_get_contents($BASE . $SINK)
+    - pattern: fopen($SINK, ...)
+    - pattern: fopen($BASE . $SINK, ...)
+    - pattern: file_put_contents($SINK, ...)
+    - pattern: file_put_contents($BASE . $SINK, ...)
+    - pattern: readfile($SINK)
+    - pattern: readfile($BASE . $SINK)
+    - pattern: include($SINK)
+    - pattern: include $SINK
+    - pattern: include_once($SINK)
+    - pattern: require($SINK)
+    - pattern: require $SINK
+    - pattern: require_once($SINK)
+    - pattern: opendir($SINK)
+    - pattern: scandir($SINK)
+    - pattern: unlink($SINK)
+    - pattern: copy($SINK, ...)
+    - pattern: copy($SRC, $SINK)
+    - pattern: rename($SINK, ...)
+    - pattern: rename($SRC, $SINK)
+  pattern-sanitizers:
+  - pattern: basename(...)
+  - pattern: realpath(...)
+  - pattern: \Drupal\Component\FileSystem\FileSystem::basename(...)

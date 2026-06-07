@@ -2,12 +2,14 @@
 # Use: semgrep --config rules/drupal-security-d9.yaml
 
 rules:
+  - rules/access-control/cache-context-missing.yaml
   - rules/access-control/csrf-get-routes.yaml
   - rules/access-control/currentuser-in-access-checker.yaml
   - rules/access-control/entity-access-missing-check.yaml
   - rules/access-control/entity-access-on-url-load.yaml
   - rules/access-control/entity-query-missing-access-check.yaml
   - rules/access-control/generic-entity-hook-no-scoping.yaml
+  - rules/access-control/ip-header-trust.yaml
   - rules/access-control/owasp-access-false-as-security.yaml
   - rules/access-control/owasp-mass-assignment.yaml
   - rules/access-control/owasp-open-redirect.yaml
@@ -19,6 +21,7 @@ rules:
   - rules/cryptography/owasp-weak-password-hashing.yaml
   - rules/cryptography/owasp-weak-token-generation.yaml
   - rules/cryptography/timing-attack-secret-comparison.yaml
+  - rules/file-upload/file-upload-missing-validators.yaml
   - rules/info-disclosure/arbitrary-env-read.yaml
   - rules/info-disclosure/owasp-exception-message-disclosure.yaml
   - rules/injection-deserialization/unsafe-unserialize.yaml
@@ -28,13 +31,19 @@ rules:
   - rules/injection/owasp-os-command-injection.yaml
   - rules/injection/xxe-simplexml-libxml-nonet.yaml
   - rules/logging/owasp-log-injection.yaml
+  - rules/misconfiguration/settings-misconfiguration.yaml
   - rules/path-traversal/owasp-path-traversal.yaml
+  - rules/rce/php-code-execution.yaml
+  - rules/rce/twig-template-injection.yaml
   - rules/ssrf/file-get-contents-instead-of-guzzle.yaml
   - rules/ssrf/guzzle-allow-redirects.yaml
   - rules/ssrf/guzzle-verify-false.yaml
   - rules/ssrf/urlhelper-strip-dangerous-protocols.yaml
   - rules/xss/form-options-xss.yaml
   - rules/xss/inline-js-xss-interpolation.yaml
+  - rules/xss/markup-create-misuse.yaml
+  - rules/xss/messenger-xss.yaml
   - rules/xss/render-array-dangerous-keys.yaml
   - rules/xss/render-array-markup.yaml
+  - rules/xss/t-function-unsafe-placeholder.yaml
   - rules/xss/twig-raw-filter.yaml

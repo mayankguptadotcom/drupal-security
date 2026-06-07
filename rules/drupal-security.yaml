@@ -4,10 +4,13 @@
 rules:
   - rules/access-control/*.yaml
   - rules/cryptography/*.yaml
+  - rules/file-upload/*.yaml
   - rules/info-disclosure/*.yaml
   - rules/injection/*.yaml
   - rules/injection-deserialization/*.yaml
   - rules/logging/*.yaml
+  - rules/misconfiguration/*.yaml
   - rules/path-traversal/*.yaml
+  - rules/rce/*.yaml
   - rules/ssrf/*.yaml
   - rules/xss/*.yaml

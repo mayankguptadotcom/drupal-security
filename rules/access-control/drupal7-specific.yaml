@@ -1,0 +1,178 @@
+rules:
+- id: drupal.d7.open-redirect-drupal-goto
+  message: >-
+    drupal_goto() with user-supplied destination is an open redirect. An attacker
+    can redirect users to malicious external sites. Validate that the destination
+    is internal using drupal_valid_path() or url() before passing to drupal_goto().
+  severity: WARNING
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D7
+    dup_class: open-redirect
+    confidence: HIGH
+    cwe: CWE-601
+    owasp: A01:2025 - Broken Access Control
+  mode: taint
+  pattern-sources:
+  - pattern-either:
+    - pattern: $_GET['destination']
+    - pattern: $_GET['redirect']
+    - pattern: $_POST['destination']
+    - pattern: $_REQUEST['destination']
+  pattern-sinks:
+  - pattern: drupal_goto($SINK, ...)
+  pattern-sanitizers:
+  - pattern: drupal_valid_path(...)
+  - pattern: url(...)
+
+- id: drupal.d7.sql-injection-db-query
+  message: >-
+    db_query() or db_select() called with user input concatenated directly into the
+    SQL string. Use placeholder arguments (%d, %s, :name) or DBTNG ->condition()
+    to parameterize queries.
+  severity: ERROR
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D7
+    dup_class: sql-injection
+    confidence: HIGH
+    cwe: CWE-89
+    owasp: A03:2025 - Injection
+  mode: taint
+  pattern-sources:
+  - pattern-either:
+    - pattern: $_GET[$KEY]
+    - pattern: $_POST[$KEY]
+    - pattern: $_REQUEST[$KEY]
+    - pattern: $_COOKIE[$KEY]
+    - pattern: arg($N)
+  pattern-sinks:
+  - pattern-either:
+    - pattern: db_query($STR . $SINK)
+    - pattern: db_query($STR . $SINK, ...)
+    - pattern: db_select($SINK, ...)
+  pattern-sanitizers:
+  - pattern: check_plain(...)
+  - pattern: db_escape_string(...)
+  - pattern: (int) $SINK
+  - pattern: intval(...)
+
+- id: drupal.d7.xss-drupal-set-message
+  message: >-
+    drupal_set_message() with unsanitized user input renders raw HTML in the page.
+    Wrap user input in check_plain() for text, or filter_xss() for HTML before
+    passing to drupal_set_message().
+  severity: ERROR
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D7
+    dup_class: xss-messenger
+    confidence: HIGH
+    cwe: CWE-79
+    owasp: A03:2025 - Injection
+  mode: taint
+  pattern-sources:
+  - pattern-either:
+    - pattern: $_GET[$KEY]
+    - pattern: $_POST[$KEY]
+    - pattern: $_REQUEST[$KEY]
+    - pattern: arg($N)
+    - pattern: variable_get($KEY, ...)
+  pattern-sinks:
+  - pattern: drupal_set_message($SINK, ...)
+  pattern-sanitizers:
+  - pattern: check_plain(...)
+  - pattern: filter_xss(...)
+  - pattern: filter_xss_admin(...)
+  - pattern: t(...)
+
+- id: drupal.d7.xss-theme-function
+  message: >-
+    theme() called with user input passed as an item in the 'items' or title array
+    without sanitization. Use check_plain() or filter_xss() on all user-supplied
+    values before passing to theme functions.
+  severity: WARNING
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D7
+    dup_class: xss-theme
+    confidence: MEDIUM
+    cwe: CWE-79
+    owasp: A03:2025 - Injection
+  mode: taint
+  pattern-sources:
+  - pattern-either:
+    - pattern: $_GET[$KEY]
+    - pattern: $_POST[$KEY]
+    - pattern: arg($N)
+    - pattern: variable_get($KEY, ...)
+  pattern-sinks:
+  - pattern-either:
+    - pattern: theme('item_list', ['items' => [..., $SINK, ...]])
+    - pattern: theme($NAME, ['title' => $SINK])
+    - pattern: theme($NAME, ['content' => $SINK])
+  pattern-sanitizers:
+  - pattern: check_plain(...)
+  - pattern: filter_xss(...)
+  - pattern: t(...)
+
+- id: drupal.d7.variable-get-security-default
+  message: >-
+    variable_get() with a user-editable key and a security-sensitive default.
+    Admin users can change configuration variables via the Variables UI. Sensitive
+    settings (API keys, paths, permissions) should use hardcoded values or constants,
+    not variable_get() with fallback defaults.
+  severity: INFO
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D7
+    dup_class: misconfiguration-variable-get
+    confidence: LOW
+    cwe: CWE-1188
+    owasp: A05:2025 - Security Misconfiguration
+  patterns:
+  - pattern-either:
+    - pattern: variable_get('site_mail', $DEFAULT)
+    - pattern: variable_get('file_public_path', $DEFAULT)
+    - pattern: variable_get('file_private_path', $DEFAULT)
+    - pattern: variable_get('cron_key', $DEFAULT)
+    - pattern: variable_get('drupal_hash_salt', $DEFAULT)
+
+- id: drupal.d7.raw-superglobals
+  message: >-
+    Direct use of PHP superglobals ($_GET, $_POST, $_REQUEST, $_COOKIE) in Drupal 7
+    bypasses DrupalPractice sanitation wrappers. Use drupal_get_query_parameters()
+    for GET or the form API $form_state for POST values to benefit from Drupal's
+    type checking and XSS protection.
+  severity: WARNING
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D7
+    dup_class: raw-superglobals
+    confidence: MEDIUM
+    cwe: CWE-20
+    owasp: A03:2025 - Injection
+  patterns:
+  - pattern-either:
+    - pattern: $_GET[$KEY]
+    - pattern: $_POST[$KEY]
+    - pattern: $_REQUEST[$KEY]
+    - pattern: $_COOKIE[$KEY]

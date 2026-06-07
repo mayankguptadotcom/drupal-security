@@ -18,6 +18,6 @@ rules:
     source_sa_urls:
     - https://www.drupal.org/sa-contrib-2026-031
   patterns:
-  - pattern: $DOC->loadXML($DATA, ...)
-  - pattern-not: $DOC->loadXML($DATA, LIBXML_NONET, ...)
+  - pattern: $DOC->loadXML($DATA)
+  - pattern-not: $DOC->loadXML($DATA, LIBXML_NONET)
   severity: ERROR

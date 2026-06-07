@@ -16,5 +16,6 @@ rules:
     cwe: CWE-384
     owasp: A07:2025 - Authentication Failures
   patterns:
-  - pattern: $AUTH->authenticate($USER, $PASSWORD)
-  - pattern: $AUTH->login($USER)
+  - pattern-either:
+    - pattern: $AUTH->authenticate($USER, $PASSWORD)
+    - pattern: $AUTH->login($USER)

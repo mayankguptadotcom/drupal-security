@@ -1,0 +1,55 @@
+rules:
+- id: drupal.access-control.cache-context-missing-user-data
+  message: >-
+    Render array contains user-specific or permission-specific content but declares
+    no 'user' or 'user.permissions' cache context. This causes Drupal's page cache
+    or dynamic page cache to serve one user's data to other users. Add:
+    '#cache' => ['contexts' => ['user']] for user-specific content, or
+    ['contexts' => ['user.permissions']] for permission-gated content.
+  severity: ERROR
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D8
+    - D9
+    - D10
+    - D11
+    dup_class: cache-context-leak
+    confidence: MEDIUM
+    cwe: CWE-200
+    owasp: A01:2025 - Broken Access Control
+    references:
+    - https://www.drupal.org/docs/drupal-apis/cache-api/cache-contexts
+  patterns:
+  - pattern-either:
+    # User account data in render array without user cache context
+    - patterns:
+      - pattern: |
+          $BUILD = [
+            ...
+            '#markup' => $ACCOUNT->...,
+            ...
+          ];
+      - pattern-not: |
+          $BUILD = [
+            ...
+            '#cache' => [..., 'contexts' => [..., 'user', ...], ...],
+            ...
+          ];
+    # Current user info in render array without cache context
+    - patterns:
+      - pattern: |
+          $BUILD['#markup'] = \Drupal::currentUser()->...;
+      - pattern-not-inside: |
+          $BUILD['#cache']['contexts'][] = 'user';
+    # Permission-based content without user.permissions context
+    - patterns:
+      - pattern: |
+          if (\Drupal::currentUser()->hasPermission($PERM)) {
+            $BUILD = [..., '#markup' => $CONTENT, ...];
+            ...
+          }
+      - pattern-not: |
+          $BUILD['#cache']['contexts'][] = 'user.permissions';

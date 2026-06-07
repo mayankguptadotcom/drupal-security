@@ -20,7 +20,6 @@ rules:
   mode: taint
   pattern-sanitizers:
   - pattern: (int) $VAR
-  - pattern: (string) $VAR
   - pattern: $DB->escapeLike(...)
   - pattern: $QUERY->condition(...)
   - pattern: \Drupal::database()->condition(...)
@@ -42,9 +41,14 @@ rules:
       - pattern: $REQUEST->getContent()
       - pattern: $REQUEST->query->all()
       - pattern: $REQUEST->request->all()
+      - pattern: $REQUEST->cookies->get(...)
+      - pattern: $REQUEST->headers->get(...)
       - pattern: $STACK->getCurrentRequest()->query->get(...)
       - pattern: $STACK->getCurrentRequest()->request->get(...)
       - pattern: $STACK->getCurrentRequest()->getContent()
+      - pattern: $STACK->getCurrentRequest()->cookies->get(...)
       - pattern: $FORM_STATE->getValue(...)
       - pattern: $FORM_STATE->getValues()
+      - pattern: $MATCH->getParameter(...)
+      - pattern: $ROUTE_MATCH->getRawParameter(...)
   severity: ERROR

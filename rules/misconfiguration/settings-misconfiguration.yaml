@@ -1,0 +1,165 @@
+rules:
+- id: drupal.misconfiguration.trusted-host-patterns-missing
+  message: >-
+    $settings['trusted_host_patterns'] is not configured in settings.php. Without it,
+    Drupal accepts requests with any Host header, enabling Host header injection, cache
+    poisoning, and password-reset link hijacking. Define an explicit allowlist:
+    $settings['trusted_host_patterns'] = ['^www\.example\.com$'];
+  severity: ERROR
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D8
+    - D9
+    - D10
+    - D11
+    dup_class: misconfiguration-trusted-host
+    confidence: MEDIUM
+    cwe: CWE-16
+    owasp: A05:2025 - Security Misconfiguration
+    references:
+    - https://www.drupal.org/docs/installing-drupal/trusted-host-settings
+  patterns:
+  - pattern-inside: |
+      // settings.php
+      ...
+  - pattern-not: $settings['trusted_host_patterns'] = [...]
+
+- id: drupal.misconfiguration.verbose-errors-production
+  message: >-
+    Error display level is set to 'verbose' or 'all'. In production this leaks stack
+    traces, file paths, SQL queries, and configuration details. Set to
+    $config['system.logging']['error_level'] = 'hide' for production environments.
+  severity: ERROR
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D8
+    - D9
+    - D10
+    - D11
+    dup_class: misconfiguration-error-display
+    confidence: HIGH
+    cwe: CWE-209
+    owasp: A05:2025 - Security Misconfiguration
+  patterns:
+  - pattern-either:
+    - patterns:
+      - pattern: $config['system.logging']['error_level'] = $LEVEL
+      - metavariable-regex:
+          metavariable: $LEVEL
+          regex: (?i)'?(verbose|all|some)'?
+    - pattern: ini_set('display_errors', '1')
+    - pattern: ini_set('display_errors', 1)
+    - pattern: error_reporting(E_ALL)
+
+- id: drupal.misconfiguration.hash-salt-default-or-empty
+  message: >-
+    $settings['hash_salt'] is empty or uses a placeholder value. The hash salt
+    secures one-time login links, CSRF tokens, and session cookies. Set it to a
+    long random string unique to each environment using:
+    $settings['hash_salt'] = Crypt::randomBytesBase64(55);
+  severity: ERROR
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D8
+    - D9
+    - D10
+    - D11
+    dup_class: misconfiguration-hash-salt
+    confidence: HIGH
+    cwe: CWE-330
+    owasp: A02:2025 - Cryptographic Failures
+  patterns:
+  - pattern-either:
+    - pattern: $settings['hash_salt'] = ''
+    - pattern: $settings['hash_salt'] = 'changeme'
+    - pattern: $settings['hash_salt'] = 'your_salt_here'
+    - pattern: $settings['hash_salt'] = 'CHANGE_THIS'
+    - patterns:
+      - pattern: $settings['hash_salt'] = $SALT
+      - metavariable-regex:
+          metavariable: $SALT
+          regex: '^''[a-zA-Z0-9]{1,20}''$'
+
+- id: drupal.misconfiguration.php-execution-in-files
+  message: >-
+    PHP execution is enabled in the public files directory. This allows an attacker
+    who uploads a .php file to execute arbitrary code. Ensure .htaccess in
+    sites/default/files/ contains 'php_flag engine off' (Apache) or the equivalent
+    Nginx config. Check that file_directory_path() / 'public://' is not web-accessible
+    without PHP restrictions.
+  severity: ERROR
+  languages:
+  - generic
+  metadata:
+    category: security
+    drupal_versions:
+    - D7
+    - D8
+    - D9
+    - D10
+    - D11
+    dup_class: misconfiguration-php-in-files
+    confidence: MEDIUM
+    cwe: CWE-434
+    owasp: A05:2025 - Security Misconfiguration
+    fix: Add 'SetHandler Drupal_Security_Do_Not_Remove_See_SA_2006_006' or 'php_flag engine off' to .htaccess in the public files directory
+  patterns:
+  # Matches .htaccess files that are missing the PHP engine off directive
+  - pattern: AddType application/x-httpd-php .php
+
+- id: drupal.misconfiguration.update-php-accessible
+  message: >-
+    update.php is accessible without restriction. This file can be used to run
+    database updates, potentially altering data or granting privileges. Protect it
+    by setting $settings['update_free_access'] = FALSE in settings.php (which is
+    the default, but verify it is not overridden to TRUE).
+  severity: ERROR
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D7
+    - D8
+    - D9
+    - D10
+    - D11
+    dup_class: misconfiguration-update-php
+    confidence: HIGH
+    cwe: CWE-284
+    owasp: A05:2025 - Security Misconfiguration
+  patterns:
+  - pattern: $settings['update_free_access'] = TRUE
+
+- id: drupal.misconfiguration.services-yml-twig-debug
+  message: >-
+    Twig debug mode is enabled (twig.config.debug: true). In production this leaks
+    template names, render paths, and site structure in HTML comments. Disable in
+    production: twig.config.debug: false.
+  severity: WARNING
+  languages:
+  - yaml
+  metadata:
+    category: security
+    drupal_versions:
+    - D8
+    - D9
+    - D10
+    - D11
+    dup_class: misconfiguration-twig-debug
+    confidence: HIGH
+    cwe: CWE-215
+    owasp: A05:2025 - Security Misconfiguration
+  patterns:
+  - pattern: |
+      twig.config:
+        debug: true

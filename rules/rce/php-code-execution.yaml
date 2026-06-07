@@ -1,0 +1,121 @@
+rules:
+- id: drupal.rce.eval-user-input
+  message: >-
+    eval() with user-controlled data is remote code execution. Never pass request
+    parameters, config values, or entity field data to eval(). Use dedicated
+    expression parsers (e.g., symfony/expression-language) if runtime evaluation is needed.
+  severity: ERROR
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D7
+    - D8
+    - D9
+    - D10
+    - D11
+    dup_class: rce-eval
+    confidence: HIGH
+    cwe: CWE-95
+    owasp: A03:2025 - Injection
+  mode: taint
+  pattern-sources:
+  - pattern-either:
+    - pattern: $REQUEST->query->get(...)
+    - pattern: $REQUEST->request->get(...)
+    - pattern: $REQUEST->getContent()
+    - pattern: $REQUEST->cookies->get(...)
+    - pattern: $FORM_STATE->getValue(...)
+    - pattern: $FORM_STATE->getValues()
+    - pattern: $STACK->getCurrentRequest()->query->get(...)
+    - pattern: $CONFIG->get(...)
+    - pattern: \Drupal::config(...)->get(...)
+    - pattern: $ENTITY->get($FIELD)->value
+  pattern-sinks:
+  - pattern: eval($SINK)
+
+- id: drupal.rce.call-user-func-user-input
+  message: >-
+    call_user_func() or call_user_func_array() with user-controlled callable is RCE.
+    An attacker can invoke any PHP function or method. Use an explicit allowlist of
+    callable names rather than passing user input directly.
+  severity: ERROR
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D7
+    - D8
+    - D9
+    - D10
+    - D11
+    dup_class: rce-call-user-func
+    confidence: HIGH
+    cwe: CWE-94
+    owasp: A03:2025 - Injection
+  mode: taint
+  pattern-sources:
+  - pattern-either:
+    - pattern: $REQUEST->query->get(...)
+    - pattern: $REQUEST->request->get(...)
+    - pattern: $FORM_STATE->getValue(...)
+    - pattern: $STACK->getCurrentRequest()->query->get(...)
+    - pattern: $CONFIG->get(...)
+    - pattern: \Drupal::config(...)->get(...)
+    - pattern: $ENTITY->get($FIELD)->value
+  pattern-sinks:
+  - pattern-either:
+    - pattern: call_user_func($SINK, ...)
+    - pattern: call_user_func_array($SINK, ...)
+
+- id: drupal.rce.preg-replace-e-modifier
+  message: >-
+    preg_replace() with /e modifier (PHP < 7.0) executes the replacement as PHP code.
+    This is RCE if the pattern or subject contains user input. Replace with
+    preg_replace_callback() which does not evaluate code.
+  severity: ERROR
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D7
+    dup_class: rce-preg-replace
+    confidence: HIGH
+    cwe: CWE-95
+    owasp: A03:2025 - Injection
+  patterns:
+  - pattern: preg_replace($PATTERN, $REPL, $SUBJECT)
+  - metavariable-regex:
+      metavariable: $PATTERN
+      regex: .*\/[a-zA-Z]*e[a-zA-Z]*['"]\s*$
+
+- id: drupal.rce.assert-user-input
+  message: >-
+    assert() with a string argument evaluates it as PHP code in PHP < 8.0. If user
+    input reaches assert(), it is RCE. Use strict boolean assertions only:
+    assert($condition === true).
+  severity: ERROR
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D7
+    - D8
+    - D9
+    dup_class: rce-assert
+    confidence: MEDIUM
+    cwe: CWE-95
+    owasp: A03:2025 - Injection
+  mode: taint
+  pattern-sources:
+  - pattern-either:
+    - pattern: $REQUEST->query->get(...)
+    - pattern: $REQUEST->request->get(...)
+    - pattern: $FORM_STATE->getValue(...)
+    - pattern: $CONFIG->get(...)
+  pattern-sinks:
+  - pattern: assert($SINK)

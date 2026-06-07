@@ -3,6 +3,7 @@
 
 rules:
   - rules/access-control/db-select-without-node-access-tag.yaml
+  - rules/access-control/drupal7-specific.yaml
   - rules/access-control/generic-entity-hook-no-scoping.yaml
   - rules/cryptography/owasp-weak-password-hashing.yaml
   - rules/cryptography/owasp-weak-token-generation.yaml
@@ -13,3 +14,6 @@ rules:
   - rules/injection/owasp-os-command-injection.yaml
   - rules/injection/xxe-simplexml-libxml-nonet.yaml
   - rules/path-traversal/owasp-path-traversal.yaml
+  - rules/rce/php-code-execution.yaml
+  - rules/xss/messenger-xss.yaml
+  - rules/xss/t-function-unsafe-placeholder.yaml

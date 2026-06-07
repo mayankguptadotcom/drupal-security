@@ -1,0 +1,82 @@
+rules:
+- id: drupal.xss.markup-create-unsanitized
+  message: >-
+    Markup::create() marks a string as safe HTML, bypassing Twig auto-escaping.
+    If the string contains unsanitized user input, config values, or entity field
+    data this is XSS. Sanitize with Xss::filter() or Html::escape() before wrapping
+    in Markup::create(), or use '#plain_text' in the render array instead.
+  severity: ERROR
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D8
+    - D9
+    - D10
+    - D11
+    dup_class: xss-markup-create
+    confidence: HIGH
+    cwe: CWE-79
+    owasp: A03:2025 - Injection
+    references:
+    - https://api.drupal.org/api/drupal/core!lib!Drupal!Core!Render!Markup.php/class/Markup
+  mode: taint
+  pattern-sources:
+  - pattern-either:
+    - pattern: $REQUEST->query->get(...)
+    - pattern: $REQUEST->request->get(...)
+    - pattern: $REQUEST->getContent()
+    - pattern: $REQUEST->cookies->get(...)
+    - pattern: $FORM_STATE->getValue(...)
+    - pattern: $FORM_STATE->getValues()
+    - pattern: $STACK->getCurrentRequest()->query->get(...)
+    - pattern: $CONFIG->get(...)
+    - pattern: \Drupal::config(...)->get(...)
+    - pattern: $ENTITY->get($FIELD)->value
+    - pattern: $ENTITY->label()
+    - pattern: $MATCH->getParameter(...)
+  pattern-sinks:
+  - pattern-either:
+    - pattern: \Drupal\Core\Render\Markup::create($SINK)
+    - pattern: Markup::create($SINK)
+  pattern-sanitizers:
+  - pattern: Html::escape(...)
+  - pattern: \Drupal\Component\Utility\Html::escape(...)
+  - pattern: Xss::filter(...)
+  - pattern: Xss::filterAdmin(...)
+  - pattern: check_plain(...)
+
+- id: drupal.xss.safe-markup-set
+  message: >-
+    SafeMarkup::set() (deprecated in D8.0, removed D9) marks arbitrary strings as
+    trusted HTML. Any user input passed here bypasses output encoding. Replace with
+    Markup::create(Xss::filter($input)) or use '#plain_text' in render arrays.
+  severity: ERROR
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D7
+    - D8
+    dup_class: xss-safe-markup
+    confidence: HIGH
+    cwe: CWE-79
+    owasp: A03:2025 - Injection
+  mode: taint
+  pattern-sources:
+  - pattern-either:
+    - pattern: $REQUEST->query->get(...)
+    - pattern: $REQUEST->request->get(...)
+    - pattern: $FORM_STATE->getValue(...)
+    - pattern: $CONFIG->get(...)
+    - pattern: $ENTITY->get($FIELD)->value
+  pattern-sinks:
+  - pattern-either:
+    - pattern: \Drupal\Component\Utility\SafeMarkup::set($SINK)
+    - pattern: SafeMarkup::set($SINK)
+  pattern-sanitizers:
+  - pattern: Html::escape(...)
+  - pattern: Xss::filter(...)
+  - pattern: Xss::filterAdmin(...)

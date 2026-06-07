@@ -17,4 +17,11 @@ rules:
     cwe: CWE-863
     owasp: A01:2025 - Broken Access Control
     source_url: https://www.drupal.org/project/projectapplications/issues/3122522
-  pattern: \Drupal::currentUser()
+  patterns:
+  - pattern-inside: |
+      class $CLASS implements AccessInterface {
+        ...
+        public function access(...) { ... }
+        ...
+      }
+  - pattern: \Drupal::currentUser()

@@ -1,0 +1,41 @@
+rules:
+- id: drupal.rce.twig-template-injection
+  message: >-
+    Twig template compiled from user-controlled string is remote code execution.
+    $twig->createTemplate() or Environment::render() with a user-supplied template
+    string allows arbitrary PHP execution via Twig tags. Use a static template name
+    with $twig->render('template.html.twig', $vars) and never pass user input as
+    the template source.
+  severity: ERROR
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D8
+    - D9
+    - D10
+    - D11
+    dup_class: rce-twig-injection
+    confidence: HIGH
+    cwe: CWE-94
+    owasp: A03:2025 - Injection
+    references:
+    - https://www.drupal.org/sa-core-2019-003
+  mode: taint
+  pattern-sources:
+  - pattern-either:
+    - pattern: $REQUEST->query->get(...)
+    - pattern: $REQUEST->request->get(...)
+    - pattern: $FORM_STATE->getValue(...)
+    - pattern: $CONFIG->get(...)
+    - pattern: \Drupal::config(...)->get(...)
+    - pattern: $ENTITY->get($FIELD)->value
+    - pattern: $STACK->getCurrentRequest()->query->get(...)
+  pattern-sinks:
+  - pattern-either:
+    - pattern: $TWIG->createTemplate($SINK)
+    - pattern: $TWIG->render($SINK, ...)
+    - pattern: $TWIG->renderInline($SINK, ...)
+    - pattern: \Drupal::service('twig')->createTemplate($SINK)
+    - pattern: \Drupal\Core\Template\TwigEnvironment::render($SINK, ...)

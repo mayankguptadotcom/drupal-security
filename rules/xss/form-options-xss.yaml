@@ -27,15 +27,25 @@ rules:
       - pattern: $REQUEST->getContent()
       - pattern: $REQUEST->query->all()
       - pattern: $REQUEST->request->all()
+      - pattern: $REQUEST->cookies->get(...)
+      - pattern: $REQUEST->headers->get(...)
       - pattern: $STACK->getCurrentRequest()->query->get(...)
       - pattern: $STACK->getCurrentRequest()->request->get(...)
       - pattern: $STACK->getCurrentRequest()->getContent()
+      - pattern: $STACK->getCurrentRequest()->cookies->get(...)
+      - pattern: $STACK->getCurrentRequest()->headers->get(...)
       - pattern: $FORM_STATE->getValue(...)
       - pattern: $FORM_STATE->getValues()
       - pattern: $CONFIG->get(...)
       - pattern: \Drupal::config(...)->get(...)
       - pattern: $THIS->getConfiguration()[...]
       - pattern: \Drupal::state()->get(...)
+      - pattern: $MATCH->getParameter(...)
+      - pattern: $ROUTE_MATCH->getParameter(...)
+      - pattern: $ROUTE_MATCH->getRawParameter(...)
+      - pattern: $ENTITY->get($FIELD)->value
+      - pattern: $ENTITY->label()
+      - pattern: $ENTITY->get($FIELD)->getValue()
   pattern-sinks:
   - patterns:
     - pattern-either:

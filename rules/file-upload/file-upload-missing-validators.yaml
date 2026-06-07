@@ -1,0 +1,105 @@
+rules:
+- id: drupal.file-upload.missing-extension-validator
+  message: >-
+    file_save_upload() or file_managed_file_save() called without file_validate_extensions()
+    in the validators array. This allows attackers to upload .php, .phtml, .phar, or
+    other executable files. Always include ['file_validate_extensions' => ['jpg png pdf']]
+    as a minimum.
+  severity: ERROR
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D7
+    - D8
+    - D9
+    - D10
+    - D11
+    dup_class: file-upload-validation
+    confidence: HIGH
+    cwe: CWE-434
+    owasp: A04:2025 - Insecure Design
+    references:
+    - https://www.drupal.org/node/1443308
+    - https://www.drupal.org/sa-contrib-2021-028
+  patterns:
+  - pattern-either:
+    # D7: file_save_upload with empty validators array
+    - patterns:
+      - pattern: file_save_upload($FIELD, $VALIDATORS, ...)
+      - metavariable-pattern:
+          metavariable: $VALIDATORS
+          pattern: "[]"
+    # D7: file_save_upload with no extension validator key
+    - patterns:
+      - pattern: file_save_upload($FIELD, $VALIDATORS, ...)
+      - pattern-not: file_save_upload($FIELD, [..., 'file_validate_extensions' => ..., ...], ...)
+    # D8+: _upload_validators without extension check
+    - patterns:
+      - pattern: "'#upload_validators' => $VALIDATORS"
+      - pattern-not: "'#upload_validators' => [..., 'file_validate_extensions' => ..., ...]"
+
+- id: drupal.file-upload.user-controlled-destination
+  message: >-
+    User-supplied input used as file upload destination directory. An attacker can
+    write files outside the intended directory. Validate the destination against an
+    allowlist of safe paths, or use a hardcoded stream wrapper (e.g., 'public://uploads').
+  severity: ERROR
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D7
+    - D8
+    - D9
+    - D10
+    - D11
+    dup_class: file-upload-destination
+    confidence: HIGH
+    cwe: CWE-22
+    owasp: A04:2025 - Insecure Design
+  mode: taint
+  pattern-sources:
+  - pattern-either:
+    - pattern: $REQUEST->query->get(...)
+    - pattern: $REQUEST->request->get(...)
+    - pattern: $FORM_STATE->getValue(...)
+    - pattern: $STACK->getCurrentRequest()->query->get(...)
+  pattern-sinks:
+  - pattern-either:
+    - pattern: file_save_upload($FIELD, $VAL, $SINK, ...)
+    - pattern: \Drupal::service('file.repository')->writeData($DATA, $SINK, ...)
+    - pattern: \Drupal::service('file_system')->move($SRC, $SINK, ...)
+    - pattern: \Drupal::service('file_system')->copy($SRC, $SINK, ...)
+    - pattern: file_unmanaged_save_data($DATA, $SINK, ...)
+  pattern-sanitizers:
+  - pattern: basename(...)
+  - pattern: \Drupal\Component\FileSystem\FileSystem::basename(...)
+
+- id: drupal.file-upload.mime-type-bypass
+  message: >-
+    File MIME type checked using mime_content_type() or $_FILES['type'] which can be
+    spoofed by the client. Use file_validate_extensions() for server-side extension
+    checking. Never trust client-supplied Content-Type headers for security decisions.
+  severity: WARNING
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D7
+    - D8
+    - D9
+    - D10
+    - D11
+    dup_class: file-upload-mime
+    confidence: MEDIUM
+    cwe: CWE-434
+    owasp: A04:2025 - Insecure Design
+  patterns:
+  - pattern-either:
+    - pattern: mime_content_type($FILE)
+    - pattern: $_FILES[$KEY]['type']
+    - pattern: $REQUEST->files->get($KEY)->getMimeType()

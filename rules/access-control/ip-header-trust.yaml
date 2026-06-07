@@ -1,0 +1,57 @@
+rules:
+- id: drupal.access-control.ip-spoofing-client-ip
+  message: >-
+    $request->getClientIp() is used for access control or rate limiting without
+    verifying that the server is behind a trusted proxy. X-Forwarded-For headers
+    are trivially spoofable by clients. Configure trusted proxies explicitly via
+    Request::setTrustedProxies(), or avoid IP-based security entirely in favor of
+    authenticated sessions.
+  severity: WARNING
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D8
+    - D9
+    - D10
+    - D11
+    dup_class: ip-trust
+    confidence: MEDIUM
+    cwe: CWE-290
+    owasp: A07:2025 - Authentication Failures
+  patterns:
+  - pattern: $REQUEST->getClientIp()
+  - pattern-not-inside: |
+      Request::setTrustedProxies(...);
+      ...
+
+- id: drupal.access-control.x-forwarded-for-trust
+  message: >-
+    Directly reading X-Forwarded-For, X-Real-IP, or X-Client-IP headers for security
+    decisions is spoofable. These headers can be set by any client. Use Symfony's
+    trusted proxy mechanism or rely on authenticated sessions for identity.
+  severity: ERROR
+  languages:
+  - php
+  metadata:
+    category: security
+    drupal_versions:
+    - D7
+    - D8
+    - D9
+    - D10
+    - D11
+    dup_class: ip-header-trust
+    confidence: HIGH
+    cwe: CWE-290
+    owasp: A07:2025 - Authentication Failures
+  patterns:
+  - pattern-either:
+    - pattern: $REQUEST->headers->get('X-Forwarded-For')
+    - pattern: $REQUEST->headers->get('X-Real-IP')
+    - pattern: $REQUEST->headers->get('X-Client-IP')
+    - pattern: $_SERVER['HTTP_X_FORWARDED_FOR']
+    - pattern: $_SERVER['HTTP_X_REAL_IP']
+    - pattern: $_SERVER['HTTP_CLIENT_IP']
+    - pattern: getenv('HTTP_X_FORWARDED_FOR')

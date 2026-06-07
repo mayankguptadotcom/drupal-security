@@ -60,4 +60,11 @@ rules:
       - pattern: $ENTITY->{$FIELD}->value
       - pattern: $ENTITY->label()
       - pattern: $ENTITY->get($FIELD)->getValue()
+      # Stored XSS: database query results
+      - pattern: $RESULT->fetchField()
+      - pattern: $RESULT->fetchAssoc()
+      - pattern: $RESULT->fetchAll()
+      - pattern: $RESULT->fetchCol()
+      - pattern: $DB->query(...)->fetchField()
+      - pattern: \Drupal::database()->query(...)->fetchField()
   severity: WARNING
