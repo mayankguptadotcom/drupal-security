@@ -1,9 +1,8 @@
 """
 scrape_advisories.py — Drupal.org SA scraper with project name and version extraction.
 
-Uses RSS feeds + advisory page HTML parsing. Extracts project machine names
-by filtering /project/{name} links and resolving versions from structured
-fields + release links.
+Crawls the security advisories listing page (paginated), then parses each
+advisory page for project name, severity, vulnerability type, versions, and CVEs.
 """
 
 import os, re, time, sqlite3
@@ -13,16 +12,19 @@ import requests
 SA_RSS_FEEDS = [
     ("contrib", "https://www.drupal.org/security/contrib/rss.xml"),
     ("core", "https://www.drupal.org/security/core/rss.xml"),
+    ("all", "https://www.drupal.org/security/all/rss.xml/advisories"),
 ]
 
+ADVISORIES_URL = "https://www.drupal.org/security/advisories"
 DB_FILE = "pipeline.db"
 
-SA_ID_RE = re.compile(r"(SA-(?:CONTRIB|CORE)-\d{4}-\d+)", re.IGNORECASE)
+SA_ID_RE = re.compile(r"(SA-(?:CONTRIB|CORE|VDR)-\d{4}-\d+)", re.IGNORECASE)
 CVE_RE = re.compile(r"(CVE-\d{4}-\d+)", re.IGNORECASE)
 VERSION_RE = re.compile(r"(\d+\.x-\d+\.\d+|\d+\.\d+\.\d+)")
 
 PROJECT_BLACKLIST = {'drupal', 'modules', 'themes', 'issues', 'project',
-                     'project_module', 'project_theme', 'project_distribution'}
+                     'project_module', 'project_theme', 'project_distribution',
+                     'security', 'advisories'}
 
 
 def _get_db():
@@ -68,6 +70,46 @@ def _parse_rss(label, url):
     return results
 
 
+def _parse_listing_page(page_num):
+    """Parse a single page of the security advisories listing."""
+    url = f"{ADVISORIES_URL}?page={page_num}"
+    try:
+        resp = requests.get(url, timeout=15, headers={"User-Agent": "DrupalBot/1.0"})
+        resp.raise_for_status()
+        html = resp.text
+    except Exception as e:
+        print(f"  Error fetching listing page {page_num}: {e}")
+        return []
+
+    results = []
+    # Find advisory links: /sa-contrib-2026-042 or /sa-core-2025-003
+    links = re.findall(r'href="(/sa-(contrib|core)-\d{4}-\d+)"', html)
+    for path, sa_type in links:
+        sa_m = SA_ID_RE.search(path.upper().replace("/SA-", "SA-"))
+        if not sa_m:
+            # Construct SA ID from path
+            sa_id = "SA-" + path[4:].upper().replace("-", "-", 2)
+            # Fix: SA-CONTRIB-2026-042 not SA-CONTRIB2026-042
+            parts = sa_id.split("-")
+            if len(parts) >= 4:
+                sa_id = f"SA-{parts[1]}-{parts[2]}-{parts[3]}"
+        else:
+            sa_id = sa_m.group(1)
+
+        full_url = f"https://www.drupal.org{path}"
+        title_el = re.search(rf'href="{re.escape(path)}"[^>]*>([^<]+)<', html)
+        title = title_el.group(1).strip() if title_el else sa_id
+
+        results.append({
+            "sa_id": sa_id,
+            "type": sa_type,
+            "title": title,
+            "url": full_url,
+        })
+
+    return results
+
+
 def _parse_advisory_page(url):
     try:
         resp = requests.get(url, timeout=15, headers={"User-Agent": "DrupalBot/1.0"})
@@ -100,7 +142,8 @@ def _parse_advisory_page(url):
     for vt in ["Cross Site Scripting","Access bypass","Information Disclosure",
                "SQL Injection","Cross Site Request Forgery","Remote Code Execution",
                "Arbitrary PHP code execution","Denial of Service","Open Redirect",
-               "Server-Side Request Forgery","Improper Access Control"]:
+               "Server-Side Request Forgery","Improper Access Control",
+               "Cache Poisoning","Insufficient Validation"]:
         if vt.lower() in hl: data["vuln_type"] = vt; break
 
     # Versions — grab all and identify vulnerable vs fixed
@@ -141,7 +184,7 @@ def _parse_advisory_page(url):
     return data
 
 
-def scrape_advisories(project_root=None, max_pages=3):
+def scrape_advisories(project_root=None, max_pages=200):
     if project_root: os.chdir(project_root)
     init_db()
     conn = _get_db()
@@ -149,7 +192,7 @@ def scrape_advisories(project_root=None, max_pages=3):
     existing = set(r[0] for r in conn.execute("SELECT sa_id FROM advisories").fetchall())
     all_sa = {}
 
-    # RSS feeds
+    # RSS feeds (fast, gets recent SAs)
     print("Scraping Drupal.org Security Advisory RSS feeds...")
     for label, url in SA_RSS_FEEDS:
         items = _parse_rss(label, url)
@@ -158,35 +201,30 @@ def scrape_advisories(project_root=None, max_pages=3):
             if item["sa_id"] not in all_sa:
                 all_sa[item["sa_id"]] = item
 
-    # API pagination for depth
-    if len(all_sa) < 200:
-        print(f"Total unique SAs from feeds: {len(all_sa)} — fetching API history...")
-        for page in range(max_pages):
-            try:
-                resp = requests.get("https://www.drupal.org/api-d7/node.json",
-                    params={"type": "security_advisory", "limit": 100, "page": page},
-                    timeout=15, headers={"User-Agent": "DrupalBot/1.0"})
-                nodes = resp.json().get("list", [])
-                if not nodes: break
-                for node in nodes:
-                    sa_id = node.get("field_sa_identifier","")
-                    if not sa_id: continue
-                    if sa_id not in all_sa:
-                        all_sa[sa_id] = {"sa_id": sa_id,
-                            "type": "contrib" if "CONTRIB" in sa_id else "core",
-                            "title": node.get("title",""),
-                            "url": node.get("url", f"https://www.drupal.org/node/{node['nid']}")}
-                print(f"  Page {page}: {len(nodes)} nodes, unique: {len(all_sa)}")
-            except Exception: pass
-            time.sleep(0.3)
+    # Crawl listing pages for historical SAs
+    print(f"\nCrawling advisory listing pages (0-{max_pages-1})...")
+    for page_num in range(max_pages):
+        if page_num % 10 == 0:
+            print(f"  Page {page_num}/{max_pages} (unique SAs so far: {len(all_sa)})")
+        items = _parse_listing_page(page_num)
+        if not items:
+            print(f"  Page {page_num}: no items found, stopping.")
+            break
+        for item in items:
+            if item["sa_id"] not in all_sa:
+                all_sa[item["sa_id"]] = item
+        time.sleep(0.2)  # Rate limiting
+
+    print(f"\nTotal unique SAs discovered: {len(all_sa)}")
 
     # Parse each advisory page
     to_process = [(k,v) for k,v in all_sa.items() if k not in existing]
-    print(f"\nParsing {len(to_process)} advisory pages...")
+    print(f"New SAs to parse: {len(to_process)}")
 
     new = 0
     for i, (sa_id, data) in enumerate(to_process):
-        if i % 25 == 0 and i > 0: print(f"  Progress: {i}/{len(to_process)}")
+        if i % 50 == 0 and i > 0:
+            print(f"  Progress: {i}/{len(to_process)}")
         time.sleep(0.15)
         page = _parse_advisory_page(data["url"])
         project = page.get("project_machine_name","")
@@ -202,13 +240,30 @@ def scrape_advisories(project_root=None, max_pages=3):
              page.get("vulnerable_versions",""), fixed,
              page.get("cves",""), has_fix, time.strftime("%Y-%m-%dT%H:%M:%SZ")))
         new += 1
+        conn.commit()  # Commit each row so we don't lose progress
 
     conn.commit()
     total = conn.execute("SELECT COUNT(*) FROM advisories").fetchone()[0]
     fixable = conn.execute("SELECT COUNT(*) FROM advisories WHERE has_fix_code=1").fetchone()[0]
 
-    samples = conn.execute("SELECT sa_id, project_machine_name, vulnerable_versions, fixed_version, vuln_type FROM advisories WHERE has_fix_code=1 LIMIT 10").fetchall()
-    print(f"\nSample SAs:")
+    # Summary by vulnerability type
+    vuln_types = conn.execute(
+        "SELECT vuln_type, COUNT(*) as cnt FROM advisories WHERE vuln_type != '' GROUP BY vuln_type ORDER BY cnt DESC"
+    ).fetchall()
+    print(f"\nVulnerability type distribution:")
+    for vt in vuln_types:
+        print(f"  {vt['vuln_type']:35s} {vt['cnt']:>4}")
+
+    # Summary by severity
+    severities = conn.execute(
+        "SELECT severity, COUNT(*) as cnt FROM advisories WHERE severity != '' GROUP BY severity ORDER BY cnt DESC"
+    ).fetchall()
+    print(f"\nSeverity distribution:")
+    for s in severities:
+        print(f"  {s['severity']:25s} {s['cnt']:>4}")
+
+    samples = conn.execute("SELECT sa_id, project_machine_name, vulnerable_versions, fixed_version, vuln_type FROM advisories WHERE has_fix_code=1 ORDER BY sa_id DESC LIMIT 10").fetchall()
+    print(f"\nSample SAs (most recent):")
     for s in samples:
         print(f"  {s['sa_id']:30s} {s['project_machine_name'] or '?':25s} vuln={s['vulnerable_versions'] or '?':20s} fix={s['fixed_version']}  {s['vuln_type']}")
 

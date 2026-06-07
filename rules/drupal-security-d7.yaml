@@ -11,7 +11,5 @@ rules:
   - rules/injection-deserialization/unsafe-unserialize.yaml
   - rules/injection/owasp-array-injection.yaml
   - rules/injection/owasp-os-command-injection.yaml
-  - rules/injection/owasp-sql-injection-concatenation.yaml
   - rules/injection/xxe-simplexml-libxml-nonet.yaml
   - rules/path-traversal/owasp-path-traversal.yaml
-  - rules/xss/escape-at-save-time.yaml

@@ -1,29 +1,36 @@
 rules:
-  - id: drupal.access-control.entity-access-missing-check
-    message: >-
-      Entity is loaded and its data is exposed without checking access.
-      Call $entity->access('view', $account) before rendering or returning
-      entity data in controllers, forms, or API responses.
-    severity: ERROR
-    languages: [php]
-    metadata:
-      category: security
-      cwe: "CWE-862"
-      owasp: "A01:2025 - Broken Access Control"
-      confidence: HIGH
-      drupal_versions: ["D8", "D9", "D10", "D11"]
-      dup_class: access-entity
-      source_sa_urls: []
-    mode: taint
-    pattern-sources:
-      - pattern-either:
-          - pattern: $STORAGE->load(...)
-          - pattern: $STORAGE->loadMultiple(...)
-    pattern-sanitizers:
-      - pattern: $ENTITY->access(...)
-    pattern-sinks:
-      - pattern-either:
-          - pattern: |
-              ['#markup' => $DATA]
-          - pattern: $DATA->value
-          - pattern: $DATA->getValue()
+- id: drupal.access-control.entity-access-missing-check
+  languages:
+  - php
+  message: Entity is loaded and its data is exposed without checking access. Call
+    $entity->access('view', $account) before rendering or returning entity data in
+    controllers, forms, or API responses.
+  metadata:
+    category: security
+    confidence: HIGH
+    cwe: CWE-862
+    drupal_versions:
+    - D8
+    - D9
+    - D10
+    - D11
+    dup_class: access-entity
+    owasp: A01:2025 - Broken Access Control
+    source_sa_urls:
+    - https://www.drupal.org/sa-contrib-2026-037
+    - https://www.drupal.org/sa-contrib-2026-039
+  mode: taint
+  pattern-sanitizers:
+  - pattern: $ENTITY->access(...)
+  pattern-sinks:
+  - pattern-either:
+    - pattern: '[''#markup'' => $DATA]
+
+        '
+    - pattern: $DATA->value
+    - pattern: $DATA->getValue()
+  pattern-sources:
+  - pattern-either:
+    - pattern: $STORAGE->load(...)
+    - pattern: $STORAGE->loadMultiple(...)
+  severity: ERROR

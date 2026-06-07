@@ -1,12 +1,13 @@
 rules:
 - id: drupal.injection-deserialization.unsafe-unserialize
-  message: unserialize() called without allowed_classes restriction. Use json_decode()
-    or add ['allowed_classes' => FALSE].
-  severity: ERROR
   languages:
   - php
+  message: unserialize() called without allowed_classes restriction. Use json_decode()
+    or add ['allowed_classes' => FALSE].
   metadata:
     category: security
+    confidence: HIGH
+    cwe: CWE-502
     drupal_versions:
     - D7
     - D8
@@ -14,13 +15,17 @@ rules:
     - D10
     - D11
     dup_class: deserialize-unsafe
-    confidence: HIGH
-    cwe: CWE-502
     owasp: A08:2025 - Data Integrity Failures
     source_sa_urls:
-      - https://www.drupal.org/project/projectapplications/issues/3431451
-      - https://www.drupal.org/sa-contrib-2026-038
+    - https://www.drupal.org/project/projectapplications/issues/3431451
+    - https://www.drupal.org/sa-contrib-2026-038
   mode: taint
+  pattern-sinks:
+  - patterns:
+    - pattern-either:
+      - pattern-either:
+        - pattern: unserialize($DATA)
+        - pattern: unserialize(base64_decode($DATA))
   pattern-sources:
   - patterns:
     - pattern-either:
@@ -34,9 +39,4 @@ rules:
       - pattern: $STACK->getCurrentRequest()->getContent()
       - pattern: $FORM_STATE->getValue(...)
       - pattern: $FORM_STATE->getValues()
-  pattern-sinks:
-  - patterns:
-    - pattern-either:
-      - pattern-either:
-          - pattern: unserialize($DATA)
-          - pattern: unserialize(base64_decode($DATA))
+  severity: ERROR

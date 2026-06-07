@@ -1,20 +1,23 @@
 rules:
-  - id: drupal.xxe.loadxml-without-libxml-nonet
-    message: >-
-      DOMDocument::loadXML() is called without LIBXML_NONET flag, which allows
-      XXE attacks via network entity loading. Always pass LIBXML_NONET |
-      LIBXML_NOBLANKS when parsing untrusted XML.
-    severity: ERROR
-    languages: [php]
-    metadata:
-      category: security
-      cwe: "CWE-611"
-      owasp: "A05:2025 - Security Misconfiguration"
-      confidence: HIGH
-      drupal_versions: ["D9", "D10", "D11"]
-      dup_class: xxe
-      source_sa_urls:
-        - "https://www.drupal.org/sa-contrib-2026-031"
-    patterns:
-      - pattern: $DOC->loadXML($DATA, ...)
-      - pattern-not: $DOC->loadXML($DATA, LIBXML_NONET, ...)
+- id: drupal.xxe.loadxml-without-libxml-nonet
+  languages:
+  - php
+  message: DOMDocument::loadXML() is called without LIBXML_NONET flag, which allows
+    XXE attacks via network entity loading. Always pass LIBXML_NONET | LIBXML_NOBLANKS
+    when parsing untrusted XML.
+  metadata:
+    category: security
+    confidence: HIGH
+    cwe: CWE-611
+    drupal_versions:
+    - D9
+    - D10
+    - D11
+    dup_class: xxe
+    owasp: A05:2025 - Security Misconfiguration
+    source_sa_urls:
+    - https://www.drupal.org/sa-contrib-2026-031
+  patterns:
+  - pattern: $DOC->loadXML($DATA, ...)
+  - pattern-not: $DOC->loadXML($DATA, LIBXML_NONET, ...)
+  severity: ERROR

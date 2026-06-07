@@ -15,6 +15,5 @@ rules:
     owasp: A01:2025 - Broken Access Control
     source_url: https://www.drupal.org/project/projectapplications/issues/1342750
   patterns:
-  - pattern: db_select('node', $ALIAS)->fields($ALIAS, [$FIELDS])->condition($ALIAS
-      . '.status', 1)->...->execute()
-  - pattern-not: '...->addTag(''node_access'')->...'
+  - pattern: db_select('node', $ALIAS)->fields($ALIAS, [$FIELDS])->execute()
+  - pattern-not: db_select('node', $ALIAS)->fields($ALIAS, [$FIELDS])->addTag('node_access')->execute()

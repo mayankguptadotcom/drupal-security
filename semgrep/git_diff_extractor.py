@@ -78,7 +78,7 @@ def _find_latest_stable_tag(tags: set) -> str:
     return stable[0][1] if stable else None
 
 
-def _tag_alternatives(version: str) -> list:
+def _tag_alternatives(version: str, all_tags: set = None) -> list:
     alternatives = [version.strip(), version.strip().replace(" ", "")]
     v = version.strip()
     clean = v.lstrip("v")
@@ -87,6 +87,21 @@ def _tag_alternatives(version: str) -> list:
         major, minor, patch = m.groups()
         alternatives.append(f"{major}.{minor}.{patch}")
         alternatives.append(f"v{major}.{minor}.{patch}")
+        # Try Drupal-style tags (8.x-1.0, 9.x-1.0, etc.)
+        if all_tags:
+            # Find what Drupal version prefixes exist in the tags
+            drupal_prefixes = set()
+            for tag in all_tags:
+                dm = DRUPAL_TAG.match(tag)
+                if dm:
+                    drupal_prefixes.add(dm.group(1))
+            for prefix in sorted(drupal_prefixes):
+                alternatives.append(f"{prefix}.x-{major}.{minor}")
+                alternatives.append(f"{prefix}.x-{major}.{minor}.{patch}")
+        # Also try common Drupal prefixes
+        for prefix in ["7", "8", "9", "10", "11"]:
+            alternatives.append(f"{prefix}.x-{major}.{minor}")
+            alternatives.append(f"{prefix}.x-{major}.{minor}.{patch}")
     m = DRUPAL_TAG.match(v) or DRUPAL_TAG.match(clean)
     if m:
         major, minor, patch = m.groups()
@@ -113,7 +128,7 @@ def _resolve_tags(project: str, vuln_str: str, fixed_str: str, tmp_dir: str) -> 
     vuln_tag = None
     vuln_vers = [v.strip() for v in (vuln_str or "").split(",") if v.strip()]
     for v in vuln_vers:
-        for alt in _tag_alternatives(v):
+        for alt in _tag_alternatives(v, tags):
             if alt in tags:
                 vuln_tag = alt
                 break
@@ -122,7 +137,7 @@ def _resolve_tags(project: str, vuln_str: str, fixed_str: str, tmp_dir: str) -> 
     # Fixed tag
     fixed_tag = None
     if fixed_str:
-        for alt in _tag_alternatives(fixed_str):
+        for alt in _tag_alternatives(fixed_str, tags):
             if alt in tags:
                 fixed_tag = alt
                 break
@@ -140,6 +155,15 @@ def _resolve_tags(project: str, vuln_str: str, fixed_str: str, tmp_dir: str) -> 
 
     # If no vulnerable tag found, find predecessor to the fix tag
     if not vuln_tag and fixed_tag and not vuln_vers:
+        all_keys = [(_version_sort_key(t), t) for t in tags]
+        fix_key = _version_sort_key(fixed_tag)
+        candidates = [(k, t) for k, t in all_keys if k < fix_key]
+        if candidates:
+            candidates.sort(reverse=True)
+            vuln_tag = candidates[0][1]
+
+    # If vuln_tag == fixed_tag, find the predecessor
+    if vuln_tag and fixed_tag and vuln_tag == fixed_tag:
         all_keys = [(_version_sort_key(t), t) for t in tags]
         fix_key = _version_sort_key(fixed_tag)
         candidates = [(k, t) for k, t in all_keys if k < fix_key]

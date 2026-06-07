@@ -4,16 +4,15 @@
 rules:
   - rules/access-control/csrf-get-routes.yaml
   - rules/access-control/currentuser-in-access-checker.yaml
+  - rules/access-control/entity-access-missing-check.yaml
   - rules/access-control/entity-access-on-url-load.yaml
-  - rules/access-control/entity-ownership-uid-zero.yaml
+  - rules/access-control/entity-query-missing-access-check.yaml
   - rules/access-control/generic-entity-hook-no-scoping.yaml
-  - rules/access-control/missing-restrict-access.yaml
   - rules/access-control/owasp-access-false-as-security.yaml
-  - rules/access-control/owasp-entityquery-accesscheck.yaml
   - rules/access-control/owasp-mass-assignment.yaml
   - rules/access-control/owasp-open-redirect.yaml
   - rules/access-control/owasp-session-fixation.yaml
-  - rules/access-control/public-storage-sensitive-uploads.yaml
+  - rules/access-control/rest-login-missing-access-check.yaml
   - rules/access-control/role-check-instead-of-permission.yaml
   - rules/access-control/route-access-requirements-missing.yaml
   - rules/access-control/user-id-from-post.yaml
@@ -24,16 +23,18 @@ rules:
   - rules/info-disclosure/owasp-exception-message-disclosure.yaml
   - rules/injection-deserialization/unsafe-unserialize.yaml
   - rules/injection/dbtng-sql-injection-concatenation.yaml
+  - rules/injection/loadxml-without-libxml-nonet.yaml
   - rules/injection/owasp-array-injection.yaml
   - rules/injection/owasp-os-command-injection.yaml
-  - rules/injection/owasp-sql-injection-concatenation.yaml
   - rules/injection/xxe-simplexml-libxml-nonet.yaml
   - rules/logging/owasp-log-injection.yaml
   - rules/path-traversal/owasp-path-traversal.yaml
   - rules/ssrf/file-get-contents-instead-of-guzzle.yaml
-  - rules/ssrf/mime-content-type-remote.yaml
-  - rules/xss/escape-at-save-time.yaml
+  - rules/ssrf/guzzle-allow-redirects.yaml
+  - rules/ssrf/guzzle-verify-false.yaml
+  - rules/ssrf/urlhelper-strip-dangerous-protocols.yaml
   - rules/xss/form-options-xss.yaml
   - rules/xss/inline-js-xss-interpolation.yaml
+  - rules/xss/render-array-dangerous-keys.yaml
   - rules/xss/render-array-markup.yaml
   - rules/xss/twig-raw-filter.yaml

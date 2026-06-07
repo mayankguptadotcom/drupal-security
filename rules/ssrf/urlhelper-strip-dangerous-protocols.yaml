@@ -1,0 +1,27 @@
+rules:
+- id: drupal.ssrf.urlhelper-strip-dangerous-protocols-insufficient
+  languages:
+  - php
+  message: Using UrlHelper::stripDangerousProtocols() to sanitize URLs is  insufficient
+    for preventing SSRF. This function still allows  internal network access (127.0.0.1,
+    10.x.x.x, 192.168.x.x, etc.). Validate URLs against trusted_host_patterns and
+    ensure they map  to valid Drupal routes.
+  metadata:
+    category: security
+    confidence: HIGH
+    cwe: CWE-918
+    drupal_versions:
+    - D9
+    - D10
+    - D11
+    dup_class: ssrf-url-validation
+    owasp: A10:2021 - Server-Side Request Forgery
+    source_sa_urls:
+    - https://www.drupal.org/sa-contrib-2024-068
+    - https://www.drupal.org/sa-contrib-2025-001
+    - https://www.drupal.org/sa-contrib-2025-095
+    - https://www.drupal.org/sa-contrib-2025-101
+  pattern-either:
+  - pattern: UrlHelper::stripDangerousProtocols($input)
+  - pattern: \Drupal\Component\Utility\UrlHelper::stripDangerousProtocols($input)
+  severity: ERROR

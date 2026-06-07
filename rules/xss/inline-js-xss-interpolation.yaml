@@ -1,24 +1,43 @@
 rules:
 - id: drupal.xss.inline-js-interpolation
+  languages:
+  - php
   message: 'Untrusted data reaches an inline <script> tag #value without sanitization.
     Data-flow tracked through variable assignments and helper functions. Use drupalSettings
     (#attached) or json_encode() for safe output.'
-  severity: ERROR
-  languages:
-  - php
   metadata:
     category: security
+    confidence: HIGH
+    cwe: CWE-79
     drupal_versions:
     - D8
     - D9
     - D10
     - D11
     dup_class: xss-inline-js
-    confidence: HIGH
-    cwe: CWE-79
     owasp: A05:2025 - Injection
+    source_sa_urls:
+    - https://www.drupal.org/sa-contrib-2026-024
     source_url: https://www.drupal.org/project/projectapplications/issues/3587045
   mode: taint
+  pattern-sanitizers:
+  - pattern: Html::escape(...)
+  - pattern: check_plain(...)
+  - pattern: Xss::filter(...)
+  - pattern: Xss::filterAdmin(...)
+  - pattern: Markup::create(...)
+  - pattern: new TranslatableMarkup(...)
+  - pattern: t(...)
+  - pattern: $THIS->t(...)
+  - patterns:
+    - pattern-either:
+      - pattern: '[..., ''#plain_text'' => $VAR, ...]'
+  - pattern: json_encode($VAR)
+  - pattern: json_encode($VAR)
+  pattern-sinks:
+  - patterns:
+    - pattern-either:
+      - pattern: '[''#tag'' => ''script'', ..., ''#value'' => $DATA, ...]'
   pattern-sources:
   - patterns:
     - pattern-either:
@@ -36,21 +55,4 @@ rules:
       - pattern: \Drupal::config(...)->get(...)
       - pattern: $THIS->getConfiguration()[...]
       - pattern: \Drupal::state()->get(...)
-  pattern-sinks:
-  - patterns:
-    - pattern-either:
-      - pattern: '[''#tag'' => ''script'', ..., ''#value'' => $DATA, ...]'
-  pattern-sanitizers:
-  - pattern: Html::escape(...)
-  - pattern: check_plain(...)
-  - pattern: Xss::filter(...)
-  - pattern: Xss::filterAdmin(...)
-  - pattern: Markup::create(...)
-  - pattern: new TranslatableMarkup(...)
-  - pattern: t(...)
-  - pattern: $THIS->t(...)
-  - patterns:
-    - pattern-either:
-      - pattern: '[..., ''#plain_text'' => $VAR, ...]'
-  - pattern: json_encode($VAR)
-  - pattern: json_encode($VAR)
+  severity: ERROR

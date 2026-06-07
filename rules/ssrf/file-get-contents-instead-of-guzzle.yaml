@@ -1,24 +1,26 @@
 rules:
 - id: drupal.ssrf.file-get-contents-instead-of-guzzle
-  message: file_get_contents() or raw curl bypasses Drupal's HTTP client stack. Use
-    \Drupal::service('http_client') (Guzzle).
-  severity: WARNING
   languages:
   - php
+  message: file_get_contents() or raw curl bypasses Drupal's HTTP client stack. Use
+    \Drupal::service('http_client') (Guzzle).
   metadata:
     category: security
+    confidence: HIGH
+    cwe: CWE-918
     drupal_versions:
     - D8
     - D9
     - D10
     - D11
     dup_class: ssrf-direct-http
-    confidence: HIGH
-    cwe: CWE-918
     owasp: A05:2025 - Injection
+    source_sa_urls:
+    - https://www.drupal.org/sa-contrib-2026-017
     source_url: https://www.drupal.org/project/projectapplications/issues/3059788
   patterns:
   - pattern-either:
     - pattern: file_get_contents($URL)
     - pattern: curl_exec($CH)
     - pattern: curl_init($URL)
+  severity: WARNING

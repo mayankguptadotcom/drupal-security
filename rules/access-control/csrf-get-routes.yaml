@@ -1,22 +1,24 @@
 rules:
 - id: drupal.access-control.csrf-get-routes
-  message: 'GET route performing data-changing action without _csrf_token: ''TRUE''.
-    Add CSRF token or switch to POST with confirmation form.'
-  severity: ERROR
   languages:
   - yaml
+  message: 'GET route performing data-changing action without _csrf_token: ''TRUE''.
+    Add CSRF token or switch to POST with confirmation form.'
   metadata:
     category: security
+    confidence: HIGH
+    cwe: CWE-352
     drupal_versions:
     - D8
     - D9
     - D10
     - D11
     dup_class: access-csrf
-    confidence: HIGH
-    cwe: CWE-352
     owasp: A01:2025 - Broken Access Control
+    source_sa_urls:
+    - https://www.drupal.org/sa-contrib-2026-030
     source_url: https://www.drupal.org/project/projectapplications/issues/3099076
   patterns:
   - pattern-inside: "methods:\n  - GET"
   - pattern-not: '_csrf_token: ''TRUE'''
+  severity: ERROR

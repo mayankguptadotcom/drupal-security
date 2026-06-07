@@ -1,20 +1,23 @@
 rules:
-  - id: drupal.access-control.entity-query-missing-access-check
-    message: >-
-      EntityQuery is executed without calling ->accessCheck(). This can
-      expose data that the current user should not see. Add
-      ->accessCheck(TRUE) to enforce access control, or ->accessCheck(FALSE)
-      only when access is verified elsewhere.
-    severity: ERROR
-    languages: [php]
-    metadata:
-      category: security
-      cwe: "CWE-862"
-      owasp: "A01:2025 - Broken Access Control"
-      confidence: HIGH
-      drupal_versions: ["D8", "D9", "D10", "D11"]
-      dup_class: access-entity-query
-      source_sa_urls: []
-    patterns:
-      - pattern: $STORAGE->getQuery()
-      - pattern-not: $STORAGE->getQuery()->...->accessCheck(...)
+- id: drupal.access-control.entity-query-missing-access-check
+  languages:
+  - php
+  message: EntityQuery is executed without calling ->accessCheck(). This can expose
+    data that the current user should not see. Add ->accessCheck(TRUE) to enforce
+    access control, or ->accessCheck(FALSE) only when access is verified elsewhere.
+  metadata:
+    category: security
+    confidence: HIGH
+    cwe: CWE-862
+    drupal_versions:
+    - D8
+    - D9
+    - D10
+    - D11
+    dup_class: access-entity-query
+    owasp: A01:2025 - Broken Access Control
+    source_sa_urls: []
+  patterns:
+  - pattern: $STORAGE->getQuery()
+  - pattern-not: $STORAGE->getQuery()->...->accessCheck(...)
+  severity: ERROR

@@ -1,24 +1,44 @@
 rules:
 - id: drupal.xss.render-array-markup
+  languages:
+  - php
   message: 'Untrusted data renders via ''#markup'' instead of ''#plain_text''. Use
     ''#plain_text'' to encode, or Xss::filterAdmin() for intentional rich text. Data-flow
     tracked: config, entity fields, form values, request params all considered tainted.'
-  severity: WARNING
-  languages:
-  - php
   metadata:
     category: security
+    confidence: HIGH
+    cwe: CWE-79
     drupal_versions:
     - D8
     - D9
     - D10
     - D11
     dup_class: xss-render
-    confidence: HIGH
-    cwe: CWE-79
     owasp: A05:2025 - Injection
+    source_sa_urls:
+    - https://www.drupal.org/sa-contrib-2026-023
+    - https://www.drupal.org/sa-contrib-2026-031
+    - https://www.drupal.org/sa-contrib-2026-042
     source_url: https://www.drupal.org/project/projectapplications/issues/3481862
   mode: taint
+  pattern-sanitizers:
+  - pattern: Html::escape(...)
+  - pattern: check_plain(...)
+  - pattern: Xss::filter(...)
+  - pattern: Xss::filterAdmin(...)
+  - pattern: Markup::create(...)
+  - pattern: new TranslatableMarkup(...)
+  - pattern: t(...)
+  - pattern: $THIS->t(...)
+  - patterns:
+    - pattern-either:
+      - pattern: '[..., ''#plain_text'' => $VAR, ...]'
+  - pattern: json_encode($VAR)
+  pattern-sinks:
+  - patterns:
+    - pattern-either:
+      - pattern: '[..., ''#markup'' => $DATA, ...]'
   pattern-sources:
   - patterns:
     - pattern-either:
@@ -40,20 +60,4 @@ rules:
       - pattern: $ENTITY->{$FIELD}->value
       - pattern: $ENTITY->label()
       - pattern: $ENTITY->get($FIELD)->getValue()
-  pattern-sinks:
-  - patterns:
-    - pattern-either:
-      - pattern: '[..., ''#markup'' => $DATA, ...]'
-  pattern-sanitizers:
-  - pattern: Html::escape(...)
-  - pattern: check_plain(...)
-  - pattern: Xss::filter(...)
-  - pattern: Xss::filterAdmin(...)
-  - pattern: Markup::create(...)
-  - pattern: new TranslatableMarkup(...)
-  - pattern: t(...)
-  - pattern: $THIS->t(...)
-  - patterns:
-    - pattern-either:
-      - pattern: '[..., ''#plain_text'' => $VAR, ...]'
-  - pattern: json_encode($VAR)
+  severity: WARNING

@@ -1,0 +1,27 @@
+rules:
+- id: drupal.ssrf.guzzle-allow-redirects-true
+  languages:
+  - php
+  message: Enabling redirect following in HTTP clients without validation  can lead
+    to SSRF attacks. Attackers can redirect requests to  internal services. Disable
+    redirects or validate redirect  destinations against trusted hosts.
+  metadata:
+    category: security
+    confidence: MEDIUM
+    cwe: CWE-918
+    drupal_versions:
+    - D9
+    - D10
+    - D11
+    dup_class: ssrf-redirect
+    owasp: A10:2021 - Server-Side Request Forgery
+    source_sa_urls:
+    - https://www.drupal.org/sa-contrib-2025-095
+  patterns:
+  - pattern: '$X(..., [''allow_redirects'' => $VAL], ...)
+
+      '
+  - metavariable-regex:
+      metavariable: $VAL
+      regex: (?i)true|1
+  severity: WARNING

@@ -1,45 +1,58 @@
 rules:
-  - id: drupal.rce.render-array-dangerous-keys
-    message: >-
-      User-controlled input is assigned to a render array key that accepts
-      callable references (#pre_render, #validate, #submit, #process,
-      #after_build, #element_validate, #access_callback, #lazy_builder).
-      This allows arbitrary code execution. Never pass user input to these keys.
-    severity: ERROR
-    languages: [php]
-    metadata:
-      category: security
-      cwe: "CWE-94"
-      owasp: "A03:2025 - Injection"
-      confidence: HIGH
-      drupal_versions: ["D8", "D9", "D10", "D11"]
-      dup_class: rce-render-callback
-      source_sa_urls: []
-    mode: taint
-    pattern-sources:
-      - pattern-either:
-          - pattern: $REQUEST->query->get(...)
-          - pattern: $REQUEST->request->get(...)
-          - pattern: $FORM_STATE->getValue(...)
-          - pattern: $FORM_STATE->getValues(...)
-          - pattern: $FORM_STATE->getUserInput(...)
-    pattern-sinks:
-      - pattern-either:
-          - pattern: |
-              ['#pre_render' => $DATA]
-          - pattern: |
-              ['#validate' => $DATA]
-          - pattern: |
-              ['#submit' => $DATA]
-          - pattern: |
-              ['#process' => $DATA]
-          - pattern: |
-              ['#after_build' => $DATA]
-          - pattern: |
-              ['#element_validate' => $DATA]
-          - pattern: |
-              ['#access_callback' => $DATA]
-          - pattern: |
-              ['#lazy_builder' => $DATA]
-          - pattern: |
-              ['#post_render' => $DATA]
+- id: drupal.rce.render-array-dangerous-keys
+  languages:
+  - php
+  message: 'User-controlled input is assigned to a render array key that accepts callable
+    references (#pre_render, #validate, #submit, #process, #after_build, #element_validate,
+    #access_callback, #lazy_builder). This allows arbitrary code execution. Never
+    pass user input to these keys.'
+  metadata:
+    category: security
+    confidence: HIGH
+    cwe: CWE-94
+    drupal_versions:
+    - D8
+    - D9
+    - D10
+    - D11
+    dup_class: rce-render-callback
+    owasp: A03:2025 - Injection
+    source_sa_urls: []
+  mode: taint
+  pattern-sinks:
+  - pattern-either:
+    - pattern: '[''#pre_render'' => $DATA]
+
+        '
+    - pattern: '[''#validate'' => $DATA]
+
+        '
+    - pattern: '[''#submit'' => $DATA]
+
+        '
+    - pattern: '[''#process'' => $DATA]
+
+        '
+    - pattern: '[''#after_build'' => $DATA]
+
+        '
+    - pattern: '[''#element_validate'' => $DATA]
+
+        '
+    - pattern: '[''#access_callback'' => $DATA]
+
+        '
+    - pattern: '[''#lazy_builder'' => $DATA]
+
+        '
+    - pattern: '[''#post_render'' => $DATA]
+
+        '
+  pattern-sources:
+  - pattern-either:
+    - pattern: $REQUEST->query->get(...)
+    - pattern: $REQUEST->request->get(...)
+    - pattern: $FORM_STATE->getValue(...)
+    - pattern: $FORM_STATE->getValues(...)
+    - pattern: $FORM_STATE->getUserInput(...)
+  severity: ERROR

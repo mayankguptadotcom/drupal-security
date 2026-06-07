@@ -1,0 +1,27 @@
+rules:
+- id: drupal.ssrf.guzzle-verify-false
+  languages:
+  - php
+  message: Disabling SSL certificate verification with ['verify' => FALSE]  allows
+    man-in-the-middle attacks and can be used to access  internal services. Always
+    verify SSL certificates in production.
+  metadata:
+    category: security
+    confidence: HIGH
+    cwe: CWE-295
+    drupal_versions:
+    - D9
+    - D10
+    - D11
+    dup_class: ssrf-ssl-bypass
+    owasp: A07:2021 - Identification and Authentication Failures
+    source_sa_urls:
+    - https://www.drupal.org/sa-contrib-2025-095
+  patterns:
+  - pattern: '$X(..., [''verify'' => $VAL], ...)
+
+      '
+  - metavariable-regex:
+      metavariable: $VAL
+      regex: (?i)false|0
+  severity: ERROR

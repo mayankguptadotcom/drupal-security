@@ -19,4 +19,14 @@ rules:
     owasp: A06:2025 - Insecure Design
     source_url: https://www.drupal.org/project/projectapplications/issues/3566474
   patterns:
-  - pattern: function $MODULE_entity_insert(EntityInterface $ENTITY)
+  - pattern: |
+      function hook_entity_insert($entity) {
+        ...
+      }
+  - pattern-not: |
+      function hook_entity_insert($entity) {
+        if ($entity->getEntityTypeId() !== '...') {
+          return;
+        }
+        ...
+      }

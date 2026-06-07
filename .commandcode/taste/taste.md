@@ -10,3 +10,4 @@
 
 # rule-generation
 - Generate Semgrep rules directly using the assistant's own LLM capabilities — do not delegate to external APIs (Gemini, etc.). The assistant reads the diff, analyzes the vulnerability pattern, and outputs Semgrep YAML rules inline. Confidence: 0.75
+- When providing Semgrep commands, scope them specifically for the target Drupal version (e.g., D10/D11) rather than generic commands. Confidence: 0.70
