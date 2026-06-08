@@ -1,0 +1,53 @@
+{
+  "summary": {
+    "psalm_findings": 0,
+    "semgrep_findings": 0,
+    "psalm_only_vulns": 0,
+    "semgrep_only_vulns": 0,
+    "coverage_gap_pct": 0.0
+  },
+  "entries": [
+    {
+      "sa_id": "SA-CONTRIB-2024-037",
+      "project": "token",
+      "psalm_found": false,
+      "semgrep_found": false,
+      "gap_type": "none"
+    },
+    {
+      "sa_id": "SA-CONTRIB-2025-001",
+      "project": "email_tfa",
+      "psalm_found": false,
+      "semgrep_found": false,
+      "gap_type": "none"
+    },
+    {
+      "sa_id": "SA-CONTRIB-2019-100",
+      "project": "webform",
+      "psalm_found": false,
+      "semgrep_found": false,
+      "gap_type": "none"
+    },
+    {
+      "sa_id": "SA-CONTRIB-2022-019",
+      "project": "views_bulk_operations",
+      "psalm_found": false,
+      "semgrep_found": false,
+      "gap_type": "none"
+    },
+    {
+      "sa_id": "SA-CONTRIB-2024-009",
+      "project": "file_entity",
+      "psalm_found": false,
+      "semgrep_found": false,
+      "gap_type": "none"
+    },
+    {
+      "sa_id": "SA-CONTRIB-2024-030",
+      "project": "metatag",
+      "psalm_found": false,
+      "semgrep_found": false,
+      "gap_type": "none"
+    }
+  ]
+}

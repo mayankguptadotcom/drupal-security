@@ -1,0 +1,81 @@
+{
+  "total_entries": 6,
+  "total_psalm_findings": 0,
+  "total_semgrep_findings": 0,
+  "psalm_only": 0,
+  "semgrep_only": 0,
+  "results": [
+    {
+      "sa_id": "SA-CONTRIB-2024-037",
+      "project": "token",
+      "vuln_tag": "8.x-1.10",
+      "psalm_findings": 0,
+      "psalm_issues": [],
+      "psalm_time_ms": 966.6159152984619,
+      "psalm_error": null,
+      "semgrep_findings": 0,
+      "semgrep_error": null,
+      "coverage_gap": "none"
+    },
+    {
+      "sa_id": "SA-CONTRIB-2025-001",
+      "project": "email_tfa",
+      "vuln_tag": "2.0.0",
+      "psalm_findings": 0,
+      "psalm_issues": [],
+      "psalm_time_ms": 799.3888854980469,
+      "psalm_error": null,
+      "semgrep_findings": 0,
+      "semgrep_error": null,
+      "coverage_gap": "none"
+    },
+    {
+      "sa_id": "SA-CONTRIB-2019-100",
+      "project": "webform",
+      "vuln_tag": "8.x-5.6",
+      "psalm_findings": 0,
+      "psalm_issues": [],
+      "psalm_time_ms": 2330.608129501343,
+      "psalm_error": null,
+      "semgrep_findings": 0,
+      "semgrep_error": null,
+      "coverage_gap": "none"
+    },
+    {
+      "sa_id": "SA-CONTRIB-2022-019",
+      "project": "views_bulk_operations",
+      "vuln_tag": "8.x-3.13",
+      "psalm_findings": 0,
+      "psalm_issues": [],
+      "psalm_time_ms": 897.9840278625488,
+      "psalm_error": null,
+      "semgrep_findings": 0,
+      "semgrep_error": null,
+      "coverage_gap": "none"
+    },
+    {
+      "sa_id": "SA-CONTRIB-2024-009",
+      "project": "file_entity",
+      "vuln_tag": "8.x-2.0-beta7",
+      "psalm_findings": 0,
+      "psalm_issues": [],
+      "psalm_time_ms": 1006.8883895874023,
+      "psalm_error": null,
+      "semgrep_findings": 0,
+      "semgrep_error": null,
+      "coverage_gap": "none"
+    },
+    {
+      "sa_id": "SA-CONTRIB-2024-030",
+      "project": "metatag",
+      "vuln_tag": "2.0.0",
+      "psalm_findings": 0,
+      "psalm_issues": [],
+      "psalm_time_ms": 1341.827154159546,
+      "psalm_error": null,
+      "semgrep_findings": 0,
+      "semgrep_error": null,
+      "coverage_gap": "none"
+    }
+  ]
+}

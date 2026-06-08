@@ -105,6 +105,7 @@ Full automation:
     group.add_argument("--compile-skill", action="store_true", help="Build semgrep-skill/SKILL.md from template")
     group.add_argument("--status", action="store_true", help="Show pipeline progress across all SAs")
     group.add_argument("--benchmark", action="store_true", help="Run rules against test-corpus/, measure TP/FP/FN + timing")
+    group.add_argument("--psalm-validate", action="store_true", help="Run Psalm multi-file taint analysis validation")
 
     parser.add_argument("--dry-run", action="store_true", help="Publish: dry run without pushing; sync-sources: show changes only")
     parser.add_argument("--max-pages", type=int, default=5, help="Max API pages to fetch for --scrape (default: 5 = ~500 issues)")
@@ -199,6 +200,9 @@ Full automation:
     elif args.benchmark:
         from benchmark import benchmark_rules
         benchmark_rules(project_root=project_root)
+    elif args.psalm_validate:
+        from psalm_validator import validate_with_psalm
+        validate_with_psalm(project_root=project_root)
     elif args.compile_skill:
         from build_semgrep_skill import build_skill
         build_skill(project_root=project_root)

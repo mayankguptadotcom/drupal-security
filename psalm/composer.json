@@ -1,0 +1,11 @@
+{
+    "require-dev": {
+        "vimeo/psalm": "^5.0",
+        "psalm/plugin-phpunit": "^0.18.0"
+    },
+    "config": {
+        "allow-plugins": {
+            "dealerdirect/phpcodesniffer-composer-installer": true
+        }
+    }
+}

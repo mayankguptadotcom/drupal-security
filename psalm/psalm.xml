@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<psalm
+    errorLevel="4"
+    resolveFromConfigFile="true"
+    findUnusedBaselineEntry="true"
+    findUnusedCode="false"
+    useDocblockTypes="true"
+    useDocblockProperties="true"
+    allowMissingFiles="true"
+>
+    <projectFiles>
+        <directory name="target" />
+        <ignoreFiles>
+            <directory name="target/tests" />
+            <directory name="target/vendor" />
+            <directory name="target/node_modules" />
+            <directory name="target/.git" />
+        </ignoreFiles>
+    </projectFiles>
+
+    <!-- Drupal-specific stubs for type inference -->
+    <stubs>
+        <file name="stubs/drupal.stubs.php" />
+    </stubs>
+</psalm>
